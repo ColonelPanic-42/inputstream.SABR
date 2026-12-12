@@ -82,6 +82,20 @@ public:
   /*! \brief Removes and returns the next packet. Only call when not Empty(). */
   Packet Pop();
 
+  /*!
+   * \brief Where playback starts after a seek to `targetUs`: the presentation time of the last queued
+   *        keyframe at or before it, or of the first when none is (of the first packet when none is a
+   *        keyframe). False while it can't be told yet: until a packet decoded after `targetUs` is
+   *        queued, or the stream `ended`.
+   */
+  bool SeekStartUs(int64_t targetUs, bool ended, int64_t& startUs) const;
+
+  /*! \brief Drops the packets queued before the keyframe presented at `ptsUs`, if one is queued. */
+  void DropBeforeKeyframeAt(int64_t ptsUs);
+
+  /*! \brief Drops the packets at the front of the queue that end by `us`. */
+  void DropEndingBy(int64_t us);
+
   /*! \brief Drops the queued packets, after a seek. The latest track description stays. */
   void Clear();
 

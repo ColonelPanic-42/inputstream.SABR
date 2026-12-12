@@ -85,7 +85,7 @@ void Downloader::Seek(int64_t timeMs)
 {
   Stop();
   m_session.Seek(timeMs);
-  m_demuxer.Clear();
+  m_demuxer.Clear(timeMs * 1000);
   Start();
 }
 

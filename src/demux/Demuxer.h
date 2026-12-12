@@ -68,8 +68,16 @@ public:
   /*! \brief Says no more segments will come, so the last packets go out without a partner. */
   void SetEnded();
 
-  /*! \brief Drops queued packets and the end mark, after a seek. Track descriptions stay. */
-  void Clear();
+  /*!
+   * \brief Drops queued packets and the end mark, after a seek. Track descriptions stay.
+   *
+   * With a seek target, both streams then start together at the last video keyframe at or before it
+   * (or the first one, when none is): the server answers a seek from the start of a segment, several
+   * keyframes back, and its audio segment can start before its video one. Video before that keyframe
+   * and audio ending by it are dropped, so Kodi neither plays from well before the target nor holds a
+   * still picture while its clock runs from the earlier audio.
+   */
+  void Clear(int64_t targetUs = -1);
 
   /*! \brief Whether a segment couldn't be read; Error() says which. */
   bool Failed() const;
@@ -78,6 +86,7 @@ public:
 private:
   TrackBuffer& BufferFor(SegmentKind kind);
   ReadResult TakeNext(Packet& packet);
+  bool AlignAfterSeek();
   TrackBuffer* NextBuffer();
   int64_t& AnnouncedGeneration(const TrackBuffer& buffer);
   void Fail(const std::string& segment);
@@ -85,6 +94,10 @@ private:
   TrackBuffer m_audio{STREAM_AUDIO};
   TrackBuffer m_video{STREAM_VIDEO};
   bool m_ended = false;
+  /*! After a seek: the target, until the start is decided, then the start, until both streams begin
+   *  at it; -1 otherwise. */
+  int64_t m_seekTargetUs = -1;
+  int64_t m_seekStartUs = -1;
   /*! The generation each stream's packets were last handed out in; -1 before the first. */
   int64_t m_audioGeneration = -1;
   int64_t m_videoGeneration = -1;
