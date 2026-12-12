@@ -191,26 +191,36 @@ Packet TrackBuffer::Pop()
   return packet;
 }
 
-bool TrackBuffer::SeekStartUs(int64_t targetUs, bool ended, int64_t& startUs) const
+bool TrackBuffer::SeekStartUs(int64_t targetUs,
+                              int64_t notBeforeUs,
+                              bool ended,
+                              int64_t& startUs) const
 {
   if (m_packets.empty())
     return ended;
   const bool past = std::any_of(m_packets.begin(), m_packets.end(),
                                 [targetUs](const Packet& packet) { return packet.dtsUs > targetUs; });
-  if (!past && !ended)
-    return false;
-  const Packet* first = nullptr;
-  const Packet* last = nullptr;
+  const Packet* chosen = nullptr;
   for (const Packet& packet : m_packets)
   {
-    if (!packet.keyframe)
+    if (!packet.keyframe || packet.ptsUs < notBeforeUs)
       continue;
-    if (!first)
-      first = &packet;
-    if (packet.ptsUs <= targetUs)
-      last = &packet;
+    if (packet.ptsUs > targetUs && chosen)
+      break;
+    chosen = &packet;
+    if (packet.ptsUs > targetUs)
+      break;
   }
-  startUs = last ? last->ptsUs : first ? first->ptsUs : m_packets.front().ptsUs;
+  if (chosen && (past || chosen->ptsUs > targetUs))
+  {
+    startUs = chosen->ptsUs;
+    return true;
+  }
+  if (!ended)
+    return false;
+  const auto keyframe = std::find_if(m_packets.begin(), m_packets.end(),
+                                     [](const Packet& packet) { return packet.keyframe; });
+  startUs = keyframe != m_packets.end() ? keyframe->ptsUs : m_packets.front().ptsUs;
   return true;
 }
 

@@ -72,10 +72,11 @@ public:
    * \brief Drops queued packets and the end mark, after a seek. Track descriptions stay.
    *
    * With a seek target, both streams then start together at the last video keyframe at or before it
-   * (or the first one, when none is): the server answers a seek from the start of a segment, several
-   * keyframes back, and its audio segment can start before its video one. Video before that keyframe
-   * and audio ending by it are dropped, so Kodi neither plays from well before the target nor holds a
-   * still picture while its clock runs from the earlier audio.
+   * that audio reaches back to (or the first one after it, when none does): the server answers a seek
+   * from the start of a segment, several keyframes back, and its audio and video segments start at
+   * different times. Video before that keyframe and audio ending by it are dropped, so Kodi neither
+   * plays from well before the target, nor holds a still picture while its clock runs from earlier
+   * audio, nor plays silent video until later audio starts.
    */
   void Clear(int64_t targetUs = -1);
 

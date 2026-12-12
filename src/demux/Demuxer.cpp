@@ -6,6 +6,8 @@
 
 #include "Demuxer.h"
 
+#include <cstdint>
+
 namespace sabr::demux
 {
 
@@ -148,7 +150,13 @@ bool Demuxer::AlignAfterSeek()
 {
   if (m_seekTargetUs >= 0)
   {
-    if (!m_video.SeekStartUs(m_seekTargetUs, m_ended, m_seekStartUs))
+    if (m_audio.Empty() && !m_ended)
+      return false;
+    // Audio frames and video keyframes rarely start at the very same time.
+    constexpr int64_t TOLERANCE_US = 100000;
+    const int64_t notBeforeUs =
+        m_audio.Empty() ? INT64_MIN : m_audio.NextPtsUs() - TOLERANCE_US;
+    if (!m_video.SeekStartUs(m_seekTargetUs, notBeforeUs, m_ended, m_seekStartUs))
       return false;
     m_video.DropBeforeKeyframeAt(m_seekStartUs);
     m_seekTargetUs = -1;
