@@ -86,6 +86,10 @@ void Downloader::Seek(int64_t timeMs)
   Stop();
   m_session.Seek(timeMs);
   m_demuxer.Clear(timeMs * 1000);
+  // Kodi's big steps can land past the end, where the server sends nothing however often it's asked.
+  const int64_t durationMs = m_durationMs;
+  if (durationMs > 0 && timeMs >= durationMs)
+    return m_demuxer.SetEnded();
   Start();
 }
 

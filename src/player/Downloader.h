@@ -85,7 +85,8 @@ public:
   void Start();
   void Stop();
 
-  /*! \brief Moves playback: stops downloading, forgets what is held and queued, starts again at timeMs. */
+  /*! \brief Moves playback: stops downloading, forgets what is held and queued, starts again at timeMs;
+   *         ends playback when timeMs is past the end. */
   void Seek(int64_t timeMs);
 
   /*!
