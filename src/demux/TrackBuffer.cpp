@@ -198,8 +198,8 @@ bool TrackBuffer::SeekStartUs(int64_t targetUs,
 {
   if (m_packets.empty())
     return ended;
-  const bool past = std::any_of(m_packets.begin(), m_packets.end(),
-                                [targetUs](const Packet& packet) { return packet.dtsUs > targetUs; });
+  const bool past = std::any_of(m_packets.begin(), m_packets.end(), [targetUs](const Packet& packet)
+                                { return packet.dtsUs > targetUs; });
   const Packet* chosen = nullptr;
   for (const Packet& packet : m_packets)
   {
