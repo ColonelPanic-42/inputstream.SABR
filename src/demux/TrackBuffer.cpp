@@ -191,6 +191,56 @@ Packet TrackBuffer::Pop()
   return packet;
 }
 
+bool TrackBuffer::SeekStartUs(int64_t targetUs,
+                              int64_t notBeforeUs,
+                              bool ended,
+                              int64_t& startUs) const
+{
+  if (m_packets.empty())
+    return ended;
+  const bool past = std::any_of(m_packets.begin(), m_packets.end(), [targetUs](const Packet& packet)
+                                { return packet.dtsUs > targetUs; });
+  const Packet* chosen = nullptr;
+  for (const Packet& packet : m_packets)
+  {
+    if (!packet.keyframe || packet.ptsUs < notBeforeUs)
+      continue;
+    if (packet.ptsUs > targetUs && chosen)
+      break;
+    chosen = &packet;
+    if (packet.ptsUs > targetUs)
+      break;
+  }
+  if (chosen && (past || chosen->ptsUs > targetUs))
+  {
+    startUs = chosen->ptsUs;
+    return true;
+  }
+  if (!ended)
+    return false;
+  const auto keyframe = std::find_if(m_packets.begin(), m_packets.end(),
+                                     [](const Packet& packet) { return packet.keyframe; });
+  startUs = keyframe != m_packets.end() ? keyframe->ptsUs : m_packets.front().ptsUs;
+  return true;
+}
+
+void TrackBuffer::DropBeforeKeyframeAt(int64_t ptsUs)
+{
+  const auto keyframe =
+      std::find_if(m_packets.begin(), m_packets.end(), [ptsUs](const Packet& packet)
+                   { return packet.keyframe && packet.ptsUs == ptsUs; });
+  if (keyframe == m_packets.end())
+    return;
+  for (auto count = keyframe - m_packets.begin(); count > 0; --count)
+    Pop();
+}
+
+void TrackBuffer::DropEndingBy(int64_t us)
+{
+  while (!m_packets.empty() && m_packets.front().ptsUs + m_packets.front().durationUs <= us)
+    Pop();
+}
+
 bool TrackBuffer::ParseTrack(Container container,
                              const std::vector<uint8_t>& data,
                              media::TrackInfo& track)

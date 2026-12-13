@@ -75,12 +75,27 @@ public:
 
   /*! \brief The next packet's decode time; only meaningful when not Empty(). */
   int64_t NextDtsUs() const { return m_packets.front().dtsUs; }
+  int64_t NextPtsUs() const { return m_packets.front().ptsUs; }
 
   /*! \brief Where the queued packets end, in microseconds; 0 when Empty(). */
   int64_t EndUs() const;
 
   /*! \brief Removes and returns the next packet. Only call when not Empty(). */
   Packet Pop();
+
+  /*!
+   * \brief Where playback starts after a seek to `targetUs`: the presentation time of the last queued
+   *        keyframe at or before it but not before `notBeforeUs` (where the other stream starts), else
+   *        of the first keyframe after it. False while it can't be told yet: until a packet decoded after
+   *        `targetUs` is queued, or the stream `ended` (then the first keyframe, or the first packet).
+   */
+  bool SeekStartUs(int64_t targetUs, int64_t notBeforeUs, bool ended, int64_t& startUs) const;
+
+  /*! \brief Drops the packets queued before the keyframe presented at `ptsUs`, if one is queued. */
+  void DropBeforeKeyframeAt(int64_t ptsUs);
+
+  /*! \brief Drops the packets at the front of the queue that end by `us`. */
+  void DropEndingBy(int64_t us);
 
   /*! \brief Drops the queued packets, after a seek. The latest track description stays. */
   void Clear();

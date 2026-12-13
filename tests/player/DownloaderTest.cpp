@@ -142,6 +142,18 @@ TEST(PlayerDownloader, StartsOverOnSeek)
   EXPECT_EQ(rig.transport.urls.size(), 3u);
 }
 
+TEST(PlayerDownloader, EndsOnASeekPastTheEnd)
+{
+  Rig rig;
+  rig.transport.replies = {FirstReply(), SecondReply()};
+  rig.downloader.Start();
+  ASSERT_EQ(Drain(rig.demuxer), 4);
+  rig.downloader.Seek(2500);
+  EXPECT_EQ(Drain(rig.demuxer), 0);
+  EXPECT_FALSE(rig.downloader.Failed());
+  EXPECT_EQ(rig.transport.urls.size(), 2u);
+}
+
 TEST(PlayerDownloader, SwitchesToAFormatTheDisplayCanShow)
 {
   // Starting at 1080p on a 720p display: the second request asks for the 720p format.

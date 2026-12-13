@@ -6,6 +6,8 @@
 
 #include "Demuxer.h"
 
+#include <cstdint>
+
 namespace sabr::demux
 {
 
@@ -81,12 +83,14 @@ void Demuxer::SetEnded()
   m_arrived.notify_all();
 }
 
-void Demuxer::Clear()
+void Demuxer::Clear(int64_t targetUs)
 {
   std::lock_guard<std::mutex> lock(m_mutex);
   m_audio.Clear();
   m_video.Clear();
   m_ended = false;
+  m_seekTargetUs = targetUs;
+  m_seekStartUs = -1;
 }
 
 bool Demuxer::Failed() const
@@ -126,6 +130,8 @@ int64_t& Demuxer::AnnouncedGeneration(const TrackBuffer& buffer)
 /*! The next packet, or STREAM_CHANGE first when it starts a new generation of its stream. */
 ReadResult Demuxer::TakeNext(Packet& packet)
 {
+  if (!AlignAfterSeek())
+    return ReadResult::WAITING;
   TrackBuffer* buffer = NextBuffer();
   if (!buffer)
     return ReadResult::WAITING;
@@ -137,6 +143,30 @@ ReadResult Demuxer::TakeNext(Packet& packet)
     return ReadResult::STREAM_CHANGE;
   packet = buffer->Pop();
   return ReadResult::PACKET;
+}
+
+/*! Drops what comes before the start after a seek (see Clear); false while it isn't done. */
+bool Demuxer::AlignAfterSeek()
+{
+  if (m_seekTargetUs >= 0)
+  {
+    if (m_audio.Empty() && !m_ended)
+      return false;
+    // Audio frames and video keyframes rarely start at the very same time.
+    constexpr int64_t TOLERANCE_US = 100000;
+    const int64_t notBeforeUs = m_audio.Empty() ? INT64_MIN : m_audio.NextPtsUs() - TOLERANCE_US;
+    if (!m_video.SeekStartUs(m_seekTargetUs, notBeforeUs, m_ended, m_seekStartUs))
+      return false;
+    m_video.DropBeforeKeyframeAt(m_seekStartUs);
+    m_seekTargetUs = -1;
+  }
+  if (m_seekStartUs < 0)
+    return true;
+  m_audio.DropEndingBy(m_seekStartUs);
+  if (m_audio.Empty() && !m_ended)
+    return false;
+  m_seekStartUs = -1;
+  return true;
 }
 
 void Demuxer::Fail(const std::string& segment)

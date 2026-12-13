@@ -125,6 +125,88 @@ TEST(DemuxDemuxer, ClearsPacketsAfterASeek)
   EXPECT_TRUE(demuxer->HasTracks());
 }
 
+TEST(DemuxDemuxer, StartsBothStreamsAtTheKeyframeBeforeASeekTarget)
+{
+  auto demuxer = WithTracks();
+  demuxer->Clear(2500000);
+  // Video keyframes at 0 s and 2 s, audio samples every 0.5 s from 1 s.
+  demuxer->OnMediaSegment(SegmentKind::AUDIO, AUDIO, {}, MediaSegmentFor(48000, 24000, 6, 0));
+  demuxer->OnMediaSegment(SegmentKind::VIDEO, VIDEO, {}, MediaSegmentFor(0, 90000, 2, 0));
+  demuxer->OnMediaSegment(SegmentKind::VIDEO, VIDEO, {}, MediaSegmentFor(180000, 90000, 2, 10));
+  demuxer->SetEnded();
+
+  std::vector<std::pair<StreamId, int64_t>> packets;
+  Packet packet;
+  while (demuxer->WaitForPacket(packet, 0ms) == ReadResult::PACKET)
+    packets.emplace_back(packet.stream, packet.ptsUs);
+  EXPECT_EQ(packets, (std::vector<std::pair<StreamId, int64_t>>{{STREAM_AUDIO, 2000000},
+                                                                {STREAM_VIDEO, 2000000},
+                                                                {STREAM_AUDIO, 2500000},
+                                                                {STREAM_AUDIO, 3000000},
+                                                                {STREAM_VIDEO, 3000000},
+                                                                {STREAM_AUDIO, 3500000}}));
+}
+
+TEST(DemuxDemuxer, WaitsForVideoPastASeekTargetBeforeStarting)
+{
+  auto demuxer = WithTracks();
+  demuxer->Clear(2500000);
+  demuxer->OnMediaSegment(SegmentKind::AUDIO, AUDIO, {}, MediaSegmentFor(0, 24000, 8, 0));
+  demuxer->OnMediaSegment(SegmentKind::VIDEO, VIDEO, {}, MediaSegmentFor(0, 90000, 2, 0));
+  Packet packet;
+  EXPECT_EQ(demuxer->WaitForPacket(packet, 0ms), ReadResult::WAITING);
+  demuxer->OnMediaSegment(SegmentKind::VIDEO, VIDEO, {}, MediaSegmentFor(180000, 90000, 2, 10));
+  ASSERT_EQ(demuxer->WaitForPacket(packet, 0ms), ReadResult::PACKET);
+  EXPECT_EQ(packet.stream, STREAM_AUDIO);
+  EXPECT_EQ(packet.ptsUs, 2000000);
+}
+
+TEST(DemuxDemuxer, WaitsForAudioReachingTheStartAfterASeek)
+{
+  auto demuxer = WithTracks();
+  demuxer->Clear(2500000);
+  demuxer->OnMediaSegment(SegmentKind::VIDEO, VIDEO, {}, MediaSegmentFor(180000, 90000, 2, 10));
+  demuxer->OnMediaSegment(SegmentKind::AUDIO, AUDIO, {}, MediaSegmentFor(0, 24000, 4, 0));
+  Packet packet;
+  EXPECT_EQ(demuxer->WaitForPacket(packet, 0ms), ReadResult::WAITING);
+  demuxer->OnMediaSegment(SegmentKind::AUDIO, AUDIO, {}, MediaSegmentFor(96000, 24000, 4, 4));
+  ASSERT_EQ(demuxer->WaitForPacket(packet, 0ms), ReadResult::PACKET);
+  EXPECT_EQ(packet.stream, STREAM_AUDIO);
+  EXPECT_EQ(packet.ptsUs, 2000000);
+}
+
+TEST(DemuxDemuxer, StartsAtTheFirstKeyframeWhenNoneIsBeforeASeekTarget)
+{
+  auto demuxer = WithTracks();
+  demuxer->Clear(1000000);
+  demuxer->OnMediaSegment(SegmentKind::AUDIO, AUDIO, {}, MediaSegmentFor(0, 24000, 8, 0));
+  demuxer->OnMediaSegment(SegmentKind::VIDEO, VIDEO, {}, MediaSegmentFor(180000, 90000, 2, 10));
+  Packet packet;
+  ASSERT_EQ(demuxer->WaitForPacket(packet, 0ms), ReadResult::PACKET);
+  EXPECT_EQ(packet.stream, STREAM_AUDIO);
+  EXPECT_EQ(packet.ptsUs, 2000000);
+}
+
+TEST(DemuxDemuxer, StartsAtAKeyframeTheAudioReachesAfterASeek)
+{
+  auto demuxer = WithTracks();
+  demuxer->Clear(3500000);
+  // Video keyframes at 0 s, 2 s and 4 s; audio only from 2.5 s.
+  demuxer->OnMediaSegment(SegmentKind::VIDEO, VIDEO, {}, MediaSegmentFor(0, 90000, 2, 0));
+  demuxer->OnMediaSegment(SegmentKind::VIDEO, VIDEO, {}, MediaSegmentFor(180000, 90000, 2, 10));
+  demuxer->OnMediaSegment(SegmentKind::VIDEO, VIDEO, {}, MediaSegmentFor(360000, 90000, 2, 20));
+  demuxer->OnMediaSegment(SegmentKind::AUDIO, AUDIO, {}, MediaSegmentFor(120000, 24000, 6, 0));
+  demuxer->SetEnded();
+
+  std::vector<std::pair<StreamId, int64_t>> packets;
+  Packet packet;
+  while (demuxer->WaitForPacket(packet, 0ms) == ReadResult::PACKET)
+    packets.emplace_back(packet.stream, packet.ptsUs);
+  ASSERT_GE(packets.size(), 2u);
+  EXPECT_EQ(packets[0], (std::pair<StreamId, int64_t>{STREAM_AUDIO, 4000000}));
+  EXPECT_EQ(packets[1], (std::pair<StreamId, int64_t>{STREAM_VIDEO, 4000000}));
+}
+
 TEST(DemuxDemuxer, ReportsUnreadableSegments)
 {
   auto demuxer = WithTracks();
