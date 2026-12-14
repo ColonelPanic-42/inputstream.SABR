@@ -1,0 +1,114 @@
+name: Sync Upstream Release
+
+on:
+  schedule:
+    # Poll once per hour. GitHub schedules are best-effort and can be delayed or dropped.
+    # Changing this cron value re-registers the schedule if GitHub silently stops dispatching it.
+    - cron: '23 * * * *'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Optional upstream release tag to synchronize (for example v21.1.1)'
+        required: false
+        type: string
+      dry_run:
+        description: 'Show what would be synchronized without pushing or publishing'
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: upstream-release-sync
+  cancel-in-progress: false
+
+jobs:
+  validate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    outputs:
+      count: ${{ steps.sync.outputs.count }}
+      releases: ${{ steps.sync.outputs.releases }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Check out the main branch
+        run: git checkout -B main origin/main
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+
+      - name: Install validation dependencies
+        run: sudo apt-get update && sudo apt-get install -y libgtest-dev ninja-build zlib1g-dev
+
+      - name: Configure merge identity
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+
+      - name: Validate upstream releases
+        id: sync
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          SYNC_TAG: ${{ github.event.inputs.tag || '' }}
+          DRY_RUN: ${{ github.event.inputs.dry_run || 'false' }}
+        shell: bash
+        run: |
+          args=(--validate-only)
+          if [ -n "$SYNC_TAG" ]; then
+            args+=(--tag "$SYNC_TAG")
+          fi
+          if [ "$DRY_RUN" = "true" ]; then
+            args+=(--dry-run)
+          fi
+          python3 -I scripts/sync_upstream_release.py "${args[@]}"
+
+  publish:
+    needs: validate
+    if: ${{ !cancelled() && needs.validate.outputs.count != '' && needs.validate.outputs.count != '0' && (github.event.inputs.dry_run || 'false') != 'true' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    steps:
+      - name: Check the publishing token
+        env:
+          UPSTREAM_SYNC_TOKEN: ${{ secrets.UPSTREAM_SYNC_TOKEN }}
+        run: |
+          if [ -z "$UPSTREAM_SYNC_TOKEN" ]; then
+            echo 'UPSTREAM_SYNC_TOKEN is required.' >&2
+            echo 'True upstream merges can carry workflow-file changes that GITHUB_TOKEN cannot push, and pushes made with GITHUB_TOKEN do not trigger the tag build that creates binary releases.' >&2
+            exit 1
+          fi
+
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+          fetch-depth: 0
+          token: ${{ secrets.UPSTREAM_SYNC_TOKEN }}
+
+      - name: Check out the main branch
+        run: git checkout -B main origin/main
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+
+      - name: Configure merge identity
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+
+      - name: Publish validated upstream releases
+        env:
+          GH_TOKEN: ${{ secrets.UPSTREAM_SYNC_TOKEN }}
+          VALIDATED_RELEASES: ${{ needs.validate.outputs.releases }}
+        shell: bash
+        run: python3 -I scripts/sync_upstream_release.py --publish-validated "$VALIDATED_RELEASES"

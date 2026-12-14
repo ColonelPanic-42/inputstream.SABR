@@ -114,7 +114,8 @@ that are refused whatever `n` becomes. App clients (Android, iOS, visionOS) carr
 |---|---|
 | `inputstream.sabr/` | the add-on's `addon.xml` template, its English strings (`resources/language`) and yt-dlp's `n` solver (`resources/ejs`, updated with `tools/update-ejs.py`) |
 | `src/` | the add-on: protocol, MP4 parsing and buffering in plain C++ (`sabr_core`), Kodi's API in `src/kodi/` |
-| `tests/` | googletest suites for `sabr_core`, one file per module |
+| `tests/` | googletest suites for `sabr_core`, one file per module, plus pytest coverage of upstream-release synchronization |
+| `scripts/` | release synchronization automation; see [docs/BUILDING.md](docs/BUILDING.md#upstream-release-synchronization) |
 | `tools/` | `vero-build.sh` (build, test and install on a device over ssh), `play.py` (play a video through the add-on) |
 | `docs/` | [BUILDING.md](docs/BUILDING.md): building, testing and CI; [DESIGN.md](docs/DESIGN.md): how it works |
 | `research/` | the findings and probe scripts that led here; see its README |
