@@ -2,6 +2,7 @@ import importlib.util
 import json
 import os
 import subprocess
+import xml.etree.ElementTree as ET
 
 import pytest
 
@@ -103,7 +104,9 @@ def test_addon_metadata_accepts_template_placeholders_that_are_not_xml_names():
         template = handle.read()
 
     assert 'library_@PLATFORM@' in template
-    assert sync.addon_metadata(template) == ('inputstream.sabr', '21.1.1')
+    parsable_template = template.replace('library_@PLATFORM@', 'library')
+    root = ET.fromstring(parsable_template)
+    assert sync.addon_metadata(template) == (root.get('id'), root.get('version'))
 
 
 def test_run_checked_includes_command_and_error_detail():
