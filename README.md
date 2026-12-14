@@ -7,9 +7,10 @@ YouTube gives some clients, including the signed-in TV client, only a `serverAbr
 stream addresses. Kodi can't play those on its own. inputstream.sabr speaks the SABR protocol, demuxes the
 fragmented MP4 or WebM it carries, and hands Kodi ready audio and video packets.
 
-**Status:** plays public videos from the app clients' SABR addresses on Kodi 21: H.264, AV1 and VP9 video
-(up to 2160p60, SDR or HDR10) with AAC or Opus audio, with seeking and pausing, adaptive quality, and a
-choice of audio tracks; captions come from the calling add-on as subtitle files. See [the limits](docs/DESIGN.md#limits-of-this-version).
+**Status:** Kodi 20 (Nexus) backport. The upstream add-on plays public videos from the app clients' SABR
+addresses: H.264, AV1 and VP9 video (up to 2160p60, SDR or HDR10) with AAC or Opus audio, with seeking and
+pausing, adaptive quality, and a choice of audio tracks; captions come from the calling add-on as subtitle
+files. See [the limits](docs/DESIGN.md#limits-of-this-version).
 
 ## Installing
 
