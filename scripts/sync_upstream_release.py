@@ -493,6 +493,11 @@ def validate_sync(run=default_runner, upstream_repo=UPSTREAM_REPO, branch='main'
                 print('%s is already incorporated; validating its bootstrap tree' % release.tag)
                 validate_bootstrap(run, commit)
                 validated.append(validated_entry(run, release, commit))
+            elif is_ancestor(run, commit):
+                # A newer synchronized merge can contain an older maintenance release incidentally. That older
+                # release cannot be tagged at the current tree (its version no longer matches), so it is superseded
+                # rather than merged again.
+                print('%s is contained in a newer synchronized release; skipping' % release.tag)
             else:
                 print('merging and validating upstream release %s' % release.tag)
                 merge_release(run, release, commit)

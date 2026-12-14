@@ -481,6 +481,7 @@ def test_validate_sync_merges_new_releases_after_skipping_tagged_baseline(monkey
     monkeypatch.setattr(sync, 'upstream_commit', lambda _run, tag: tag)
     monkeypatch.setattr(sync, 'fork_tag_exists', lambda _run, tag: tag == 'v1')
     monkeypatch.setattr(sync, 'incorporated_or_fork_point', lambda _run, commit: commit == 'v1')
+    monkeypatch.setattr(sync, 'is_ancestor', lambda *_args, **_kwargs: False)
     monkeypatch.setattr(sync, 'fetch_fork_tag', lambda _run, tag: events.append(('fetch-tag', tag)))
     monkeypatch.setattr(sync, 'validate_existing_fork_tag', lambda *_: events.append('validate-tag'))
     monkeypatch.setattr(sync, 'merge_release', lambda *_: events.append('merge'))
@@ -499,6 +500,26 @@ def test_validate_sync_merges_new_releases_after_skipping_tagged_baseline(monkey
     assert ('entry', 'v1') not in events
 
 
+def test_validate_sync_skips_release_already_contained_in_a_newer_merge(monkeypatch):
+    superseded = release('v1-hotfix')
+    new = release('v2', '2026-01-02T00:00:00Z')
+    merges = []
+    monkeypatch.setattr(sync, 'ensure_ready', lambda *_: None)
+    monkeypatch.setattr(sync, 'ensure_upstream_tags', lambda *_: None)
+    monkeypatch.setattr(sync, 'choose_releases', lambda *_: ([superseded, new], None))
+    monkeypatch.setattr(sync, 'upstream_commit', lambda _run, tag: tag)
+    monkeypatch.setattr(sync, 'fork_tag_exists', lambda *_: False)
+    monkeypatch.setattr(sync, 'incorporated_or_fork_point', lambda *_: False)
+    monkeypatch.setattr(sync, 'is_ancestor', lambda _run, commit, ref='HEAD': commit == 'v1-hotfix')
+    monkeypatch.setattr(sync, 'merge_release', lambda _run, item, _commit: merges.append(item.tag))
+    monkeypatch.setattr(sync, 'validated_entry',
+                        lambda _run, item, commit, ref='HEAD':
+                        sync.ValidatedRelease(item.tag, commit, 'tree-' + item.tag))
+
+    assert sync.validate_sync(run=lambda args, cwd=None: completed(args)) == 1
+    assert merges == ['v2']
+
+
 def test_validate_sync_reports_releases_validated_before_a_later_failure(monkeypatch, tmp_path):
     good = release('v2', '2026-01-02T00:00:00Z')
     bad = release('v3', '2026-01-03T00:00:00Z')
@@ -510,6 +531,7 @@ def test_validate_sync_reports_releases_validated_before_a_later_failure(monkeyp
     monkeypatch.setattr(sync, 'upstream_commit', lambda _run, tag: tag)
     monkeypatch.setattr(sync, 'fork_tag_exists', lambda *_: False)
     monkeypatch.setattr(sync, 'incorporated_or_fork_point', lambda *_: False)
+    monkeypatch.setattr(sync, 'is_ancestor', lambda *_args, **_kwargs: False)
 
     def merge(_run, item, _commit):
         if item.tag == 'v3':
