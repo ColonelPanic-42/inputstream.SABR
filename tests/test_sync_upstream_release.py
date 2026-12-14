@@ -530,13 +530,40 @@ def test_validate_sync_reports_releases_validated_before_a_later_failure(monkeyp
     assert [entry['tag'] for entry in entries] == ['v2']
 
 
+def test_maintenance_release_does_not_become_the_mainline_baseline(monkeypatch):
+    releases = [release('v1'), release('v1-hotfix', '2026-01-02T00:00:00Z'),
+                release('v2', '2026-01-03T00:00:00Z')]
+    monkeypatch.setattr(sync, 'upstream_releases', lambda *_: releases)
+    monkeypatch.setattr(sync, 'upstream_commit', lambda _run, tag: tag)
+    monkeypatch.setattr(sync, 'incorporated_or_fork_point', lambda _run, commit: commit in {'v1', 'v1-hotfix'})
+
+    def ancestors(_run, commit, ref='HEAD'):
+        if ref == sync.UPSTREAM_MAIN_REF:
+            return commit in {'v1', 'v2'}
+        return (commit, ref) in {('v1', 'v1-hotfix'), ('v1', 'v2')}
+
+    monkeypatch.setattr(sync, 'is_ancestor', ancestors)
+
+    selected, baseline = sync.choose_releases(lambda args, cwd=None: completed(args), 'upstream', None)
+
+    assert baseline.tag == 'v1'
+    assert [item.tag for item in selected] == ['v1', 'v1-hotfix', 'v2']
+    explicit, explicit_baseline = sync.choose_releases(lambda args, cwd=None: completed(args), 'upstream', 'v2')
+    assert [item.tag for item in explicit] == ['v2']
+    assert explicit_baseline.tag == 'v1'
+
+
 def test_explicit_tag_must_descend_from_incorporated_baseline(monkeypatch):
     releases = [release('v1'), release('v2', '2026-01-02T00:00:00Z')]
     monkeypatch.setattr(sync, 'upstream_releases', lambda *_: releases)
     monkeypatch.setattr(sync, 'upstream_commit', lambda _run, tag: tag)
     monkeypatch.setattr(sync, 'incorporated_or_fork_point', lambda _run, commit: commit == 'v1')
-    monkeypatch.setattr(sync, 'is_ancestor',
-                        lambda _run, commit, ref='HEAD': (commit, ref) in {('v1', 'v2'), ('v1', 'v1')})
+    def ancestors(_run, commit, ref='HEAD'):
+        if ref == sync.UPSTREAM_MAIN_REF:
+            return commit in {'v1', 'v2'}
+        return (commit, ref) in {('v1', 'v2'), ('v1', 'v1')}
+
+    monkeypatch.setattr(sync, 'is_ancestor', ancestors)
 
     selected, baseline = sync.choose_releases(lambda args, cwd=None: completed(args), 'upstream', 'v2')
 
@@ -549,7 +576,8 @@ def test_explicit_old_line_tag_is_rejected(monkeypatch):
     monkeypatch.setattr(sync, 'upstream_releases', lambda *_: releases)
     monkeypatch.setattr(sync, 'upstream_commit', lambda _run, tag: tag)
     monkeypatch.setattr(sync, 'incorporated_or_fork_point', lambda _run, commit: commit == 'v2')
-    monkeypatch.setattr(sync, 'is_ancestor', lambda *_args, **_kwargs: False)
+    monkeypatch.setattr(sync, 'is_ancestor',
+                        lambda _run, commit, ref='HEAD': ref == sync.UPSTREAM_MAIN_REF and commit == 'v2')
 
     with pytest.raises(sync.SyncError, match='refusing to downgrade'):
         sync.choose_releases(lambda args, cwd=None: completed(args), 'upstream', 'v1')

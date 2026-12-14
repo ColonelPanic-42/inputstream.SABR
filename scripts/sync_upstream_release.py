@@ -368,6 +368,15 @@ def incorporated_or_fork_point(run, commit):
     return upstream_commit_incorporated(run, commit) or fork_point(run) == commit
 
 
+def mainline_incorporated_or_fork_point(run, commit):
+    """Whether a commit can anchor the upstream mainline synchronization sequence.
+
+    Maintenance releases may be synchronized, but unless upstream merges them back into main they must not become
+    the baseline: later mainline releases do not necessarily descend from their side branch.
+    """
+    return incorporated_or_fork_point(run, commit) and is_ancestor(run, commit, UPSTREAM_MAIN_REF)
+
+
 def validate_existing_fork_tag(run, release, upstream_release_commit):
     """Reject accidental upstream tags before accepting a same-named fork tag as synchronized."""
     tag_commit = local_tag_commit(run, release.tag)
@@ -409,7 +418,7 @@ def choose_releases(run, upstream_repo, explicit_tag):
         raise SyncError('upstream has no published releases')
     baseline = newest_ancestor(
         releases,
-        lambda release: incorporated_or_fork_point(run, upstream_commit(run, release.tag)))
+        lambda release: mainline_incorporated_or_fork_point(run, upstream_commit(run, release.tag)))
     if explicit_tag:
         matching = [release for release in releases if release.tag == explicit_tag]
         if not matching:
