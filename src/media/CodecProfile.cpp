@@ -6,6 +6,8 @@
 
 #include "CodecProfile.h"
 
+#include <cstddef>
+
 namespace sabr::media
 {
 

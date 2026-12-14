@@ -14,7 +14,7 @@ on:
 
 env:
   ADDON_ID: inputstream.sabr
-  KODI_REF: 21.3-Omega
+  KODI_REF: 20.5-Nexus
   CLANG_FORMAT_VERSION: 18.1.8
 
 jobs:
@@ -52,6 +52,19 @@ jobs:
         run: cmake --build build
       - name: Test
         run: ctest --test-dir build --output-on-failure
+
+  sync-script-tests:
+    name: Sync script tests
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+      - name: Install pytest
+        run: pip install pytest
+      - name: Test
+        run: python3 -m pytest -q tests/test_sync_upstream_release.py
 
   platforms:
     name: Platforms
@@ -96,16 +109,16 @@ jobs:
         run: |
           if [ "${{ matrix.platform }}" = linux-armhf ]; then
             dpkg --add-architecture armhf
-            packages='g++-arm-linux-gnueabihf zlib1g-dev:armhf'
+            packages=(g++-arm-linux-gnueabihf zlib1g-dev:armhf)
           else
-            packages='g++ zlib1g-dev'
+            packages=(g++ zlib1g-dev)
           fi
           # Debian 11's support has ended: its packages are served from Debian's archive now.
           printf '%s\n' 'deb http://archive.debian.org/debian bullseye main' \
             'deb http://archive.debian.org/debian-security bullseye-security main' > /etc/apt/sources.list
           rm -f /etc/apt/sources.list.d/*
           apt-get -o Acquire::Check-Valid-Until=false update
-          apt-get install -y --no-install-recommends ca-certificates git cmake make python3 $packages
+          apt-get install -y --no-install-recommends ca-certificates git cmake make python3 "${packages[@]}"
       - name: Check out the add-on
         uses: actions/checkout@v7
         with:
@@ -128,6 +141,8 @@ jobs:
                 -DADDONS_DEFINITION_DIR="${GITHUB_WORKSPACE}/defs"
                 -DADDON_SRC_PREFIX="${GITHUB_WORKSPACE}"
                 -DCMAKE_BUILD_TYPE=Release
+                # Kodi 20's add-on build system declares a CMake minimum newer CMake versions reject.
+                -DCMAKE_POLICY_VERSION_MINIMUM=3.5
                 -DPACKAGE_ZIP=ON
                 -DCMAKE_INSTALL_PREFIX="${GITHUB_WORKSPACE}/install")
           if [ -n "${{ matrix.toolchain }}" ]; then
@@ -157,7 +172,7 @@ jobs:
   release:
     name: Release
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [format, tests, addon]
+    needs: [format, tests, sync-script-tests, addon]
     runs-on: ubuntu-24.04
     permissions:
       contents: write
