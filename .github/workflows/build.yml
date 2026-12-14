@@ -128,6 +128,8 @@ jobs:
                 -DADDONS_DEFINITION_DIR="${GITHUB_WORKSPACE}/defs"
                 -DADDON_SRC_PREFIX="${GITHUB_WORKSPACE}"
                 -DCMAKE_BUILD_TYPE=Release
+                # Kodi 20's add-on build system declares a CMake minimum newer CMake versions reject.
+                -DCMAKE_POLICY_VERSION_MINIMUM=3.5
                 -DPACKAGE_ZIP=ON
                 -DCMAKE_INSTALL_PREFIX="${GITHUB_WORKSPACE}/install")
           if [ -n "${{ matrix.toolchain }}" ]; then
