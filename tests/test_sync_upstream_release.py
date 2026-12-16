@@ -132,6 +132,73 @@ def test_validate_nexus_compatibility_rejects_non_nexus_workflow(workflow, messa
         sync.validate_nexus_compatibility(workflow)
 
 
+def test_replace_addon_version_preserves_template_formatting():
+    xml_text = ('<?xml version="1.0"?>\n<addon\n  id="inputstream.sabr"\n  version="21.1.1"\n'
+                '  name="InputStream SABR">\n  <extension library_@PLATFORM@="@LIBRARY_FILENAME@"/>\n</addon>\n')
+
+    replaced = sync.replace_addon_version(xml_text, '21.1.1+cp1')
+
+    assert replaced == xml_text.replace('21.1.1', '21.1.1+cp1', 1)
+    assert 'library_@PLATFORM@' in replaced
+    with pytest.raises(sync.SyncError, match='root version'):
+        sync.replace_addon_version('<addon id="inputstream.sabr"/>', '21.1.1+cp1')
+
+
+def test_upstream_tag_message_includes_upstream_notes_when_available():
+    assert sync.upstream_tag_message('v21.1.1') == 'Nexus backport of upstream v21.1.1'
+
+    message = sync.upstream_tag_message('v21.1.1', '\n## What changed\n\n* upstream fix\n')
+
+    assert message == ('Nexus backport of upstream v21.1.1\n\n## Upstream release notes\n\n'
+                       '## What changed\n\n* upstream fix')
+
+
+def test_build_release_uses_curated_annotated_tag_notes():
+    with open(os.path.join(ROOT, '.github', 'workflows', 'build.yml'), encoding='utf-8') as handle:
+        workflow = handle.read()
+
+    assert '--notes-from-tag' in workflow
+    assert '--repo ' not in workflow
+    assert '--generate-notes' not in workflow
+
+
+def test_prepare_merge_lets_upstream_win_only_the_addon_version(monkeypatch, tmp_path):
+    repo = tmp_path / 'repo'
+    repo.mkdir()
+    git = init_repo(repo)
+
+    def write_addon(version, depends, extra=''):
+        (repo / 'inputstream.sabr').mkdir(exist_ok=True)
+        (repo / 'inputstream.sabr' / 'addon.xml.in').write_text(
+            '<addon\n  id="inputstream.sabr"\n  version="%s"\n  name="InputStream SABR">\n'
+            '  <requires>%s</requires>\n'
+            '%s'
+            '</addon>\n' % (version, depends, extra), encoding='utf-8')
+
+    write_addon('21.1.1', '@ADDON_DEPENDS@')
+    git('add', 'inputstream.sabr/addon.xml.in')
+    git('commit', '-qm', 'base upstream')
+    git('checkout', '-q', '-b', 'upstream')
+    write_addon('21.1.2', '@ADDON_DEPENDS@')
+    git('commit', '-qam', 'upstream release')
+    upstream_commit = git('rev-parse', 'HEAD').stdout.strip()
+    git('checkout', '-q', 'main')
+    write_addon('21.1.1+cp1', '@ADDON_DEPENDS@', '  <!-- fork compatibility change -->\n')
+    git('commit', '-qam', 'fork patch release')
+
+    def run(args, cwd=None):
+        return subprocess.run(args, cwd=cwd or repo, text=True, capture_output=True, check=False)
+
+    monkeypatch.chdir(repo)
+    sync.prepare_merge(run, release('v21.1.2'), upstream_commit)
+
+    merged = (repo / 'inputstream.sabr' / 'addon.xml.in').read_text(encoding='utf-8')
+    assert 'version="21.1.2"' in merged
+    assert 'fork compatibility change' in merged
+    assert '<<<<<<<' not in merged
+    assert sync.conflicted_paths(run) == []
+
+
 def test_merge_conflict_aborts_without_commit_or_validation(monkeypatch):
     merge = ('git', 'merge', '--no-ff', '--no-commit', 'upstream-commit')
     run = runner_for({
@@ -193,7 +260,7 @@ def test_tag_and_push_replaces_stale_local_upstream_tag_and_pushes_atomically():
 
     commands = [call[0] for call in run.calls]
     assert ('git', 'tag', '-d', 'v1') in commands
-    assert ('git', 'tag', '-a', 'v1', '-m', 'Nexus backport of upstream v1') in commands
+    assert ('git', 'tag', '-a', '--cleanup=verbatim', 'v1', '-m', 'Nexus backport of upstream v1') in commands
     assert ('git', 'push', '--atomic', 'origin', 'HEAD:refs/heads/main',
             'refs/tags/v1:refs/tags/v1') in commands
 
@@ -606,7 +673,7 @@ def test_explicit_old_line_tag_is_rejected(monkeypatch):
 
 
 def test_publish_validated_sync_uses_exact_validated_entry(monkeypatch):
-    item = release('v1')
+    item = release('v1', body='upstream release notes')
     entry = sync.ValidatedRelease('v1', 'commit-v1', 'tree')
     events = []
     payload = json.dumps([entry._asdict()])
@@ -617,11 +684,12 @@ def test_publish_validated_sync_uses_exact_validated_entry(monkeypatch):
     monkeypatch.setattr(sync, 'fork_tag_exists', lambda *_: False)
     monkeypatch.setattr(sync, 'incorporated_or_fork_point', lambda *_: False)
     monkeypatch.setattr(sync, 'merge_validated_release', lambda _run, _item, actual: events.append(('merge', actual)))
-    monkeypatch.setattr(sync, 'tag_and_push', lambda *_args, **kwargs: events.append('push'))
+    monkeypatch.setattr(sync, 'tag_and_push',
+                        lambda *_args, **kwargs: events.append(('push', kwargs.get('upstream_notes'))))
     monkeypatch.setattr(sync, 'validate', lambda *_: pytest.fail('publish must not execute merged validation code'))
 
     assert sync.publish_validated_sync(payload, run=lambda args, cwd=None: completed(args)) == 1
-    assert events == [('merge', entry), 'push']
+    assert events == [('merge', entry), ('push', 'upstream release notes')]
 
 
 def test_publish_validated_sync_bootstraps_fork_point_without_rebuilding_merge(monkeypatch):
