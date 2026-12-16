@@ -133,6 +133,11 @@ if(BUILD_ADDON)
   )
 
   set(DEPLIBS sabr_core)
+  # On Android the add-on links libc++ in (see .github/toolchains/android.cmake): keep it and the other static
+  # libraries to the add-on, their symbols not exported.
+  if(ANDROID)
+    list(APPEND DEPLIBS -Wl,--exclude-libs,ALL)
+  endif()
   build_addon(inputstream.sabr SABR DEPLIBS)
 endif()
 

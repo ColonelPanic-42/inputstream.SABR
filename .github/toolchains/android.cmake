@@ -24,9 +24,6 @@ else()
   set(_ndk $ENV{ANDROID_NDK_LATEST_HOME})
 endif()
 include(${_ndk}/build/cmake/android.toolchain.cmake)
-# Keep the static libraries linked in, libc++ among them, to the add-on: their symbols are not exported. Set
-# after the NDK's toolchain, which sets the initial linker flags itself.
-string(APPEND CMAKE_SHARED_LINKER_FLAGS_INIT " -Wl,--exclude-libs,ALL")
 # The NDK looks for packages only in its sysroot, and Kodi's dev kit (KodiConfig.cmake) is outside it:
 # name its folder, which cmake/addons passes on as ADDON_DEPENDS_PATH.
 if(ADDON_DEPENDS_PATH)
