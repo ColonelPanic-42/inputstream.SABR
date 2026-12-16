@@ -260,7 +260,7 @@ def test_tag_and_push_replaces_stale_local_upstream_tag_and_pushes_atomically():
 
     commands = [call[0] for call in run.calls]
     assert ('git', 'tag', '-d', 'v1') in commands
-    assert ('git', 'tag', '-a', 'v1', '-m', 'Nexus backport of upstream v1') in commands
+    assert ('git', 'tag', '-a', '--cleanup=verbatim', 'v1', '-m', 'Nexus backport of upstream v1') in commands
     assert ('git', 'push', '--atomic', 'origin', 'HEAD:refs/heads/main',
             'refs/tags/v1:refs/tags/v1') in commands
 

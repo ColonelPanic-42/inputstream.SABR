@@ -256,11 +256,11 @@ def publish_validated_patch_release(validated_payload, run=default_runner, fork_
         if validated.action == 'bump':
             sync.run_checked(run, ('git', 'commit', '-m', 'Release patch %s' % validated.version,
                                    '-m', 'Patch-Base: %s' % validated.base_version))
-            sync.run_checked(run, ('git', 'tag', '-a', validated.tag, '-F', notes_path))
+            sync.run_checked(run, ('git', 'tag', '-a', '--cleanup=verbatim', validated.tag, '-F', notes_path))
             sync.run_checked(run, ('git', 'push', '--atomic', 'origin', 'HEAD:refs/heads/%s' % branch,
                                    'refs/tags/%s:refs/tags/%s' % (validated.tag, validated.tag)))
         elif not sync.local_tag_commit(run, validated.tag):
-            sync.run_checked(run, ('git', 'tag', '-a', validated.tag, '-F', notes_path))
+            sync.run_checked(run, ('git', 'tag', '-a', '--cleanup=verbatim', validated.tag, '-F', notes_path))
             sync.run_checked(run, ('git', 'push', 'origin',
                                    'refs/tags/%s:refs/tags/%s' % (validated.tag, validated.tag)))
     finally:

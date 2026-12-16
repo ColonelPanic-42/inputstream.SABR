@@ -164,7 +164,7 @@ patch publish job is safe: it recognizes an already-pushed tag after verifying t
 validated tree.
 
 To release manually instead, set the version in `inputstream.sabr/addon.xml.in`, commit, then tag and push the tag:
-`git tag v<version>` and `git push origin v<version>`. This fork intentionally keeps upstream's `21.x`
+`git tag -a --cleanup=verbatim v<version> -m <notes>` and `git push origin v<version>`. This fork intentionally keeps upstream's `21.x`
 add-on versions: that version identifies the inputstream.sabr release lineage, while the Kodi version it
 loads on is determined by the Kodi add-on API dependencies generated at build time.
 

@@ -394,7 +394,7 @@ def tag_and_push(run, tag, branch, push_branch, upstream_notes=''):
         run_checked(run, ('git', 'tag', '-d', tag))
         existing = ''
     if not existing:
-        run_checked(run, ('git', 'tag', '-a', tag, '-m', upstream_tag_message(tag, upstream_notes)))
+        run_checked(run, ('git', 'tag', '-a', '--cleanup=verbatim', tag, '-m', upstream_tag_message(tag, upstream_notes)))
     tag_ref = f'refs/tags/{tag}:refs/tags/{tag}'
     if push_branch:
         run_checked(run, ('git', 'push', '--atomic', 'origin', f'HEAD:refs/heads/{branch}', tag_ref))

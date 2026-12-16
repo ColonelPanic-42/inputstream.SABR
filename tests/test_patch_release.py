@@ -235,6 +235,7 @@ def test_publish_validated_patch_recreates_tree_then_commits_tags_and_pushes(tmp
     assert ('git', 'fetch') in command_names
     assert ('git', 'commit') in command_names
     assert ('git', 'tag') in command_names
+    assert any(call[:4] == ('git', 'tag', '-a', '--cleanup=verbatim') for call in calls)
     push_index = next(index for index, call in enumerate(calls) if call[:2] == ('git', 'push'))
     assert '--atomic' in calls[push_index]
     assert 'HEAD:refs/heads/main' in calls[push_index]
