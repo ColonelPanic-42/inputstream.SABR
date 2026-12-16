@@ -162,6 +162,8 @@ TEST(SabrSession, MeasuresEachReply)
   ASSERT_EQ(session.Fetch(sink), FetchResult::OK);
   EXPECT_EQ(session.LastReply().bytes, FirstReply().size());
   EXPECT_GE(session.LastReply().elapsed.count(), 0);
+  EXPECT_GE(session.LastReply().waited.count(), 0);
+  EXPECT_LE(session.LastReply().waited, session.LastReply().elapsed);
 }
 
 TEST(SabrSession, ReportsWhatItHoldsInTheNextRequest)
@@ -1093,4 +1095,12 @@ TEST(SabrSession, KeepsALiveStreamGoingWhileItsHeadAdvances)
     ASSERT_EQ(session.Fetch(sink), FetchResult::OK);
     EXPECT_FALSE(session.Finished());
   }
+}
+
+TEST(SabrSession, TimesTheTransferFromTheReplysFirstByte)
+{
+  sabr::ReplyStats reply;
+  reply.elapsed = std::chrono::milliseconds(150);
+  reply.waited = std::chrono::milliseconds(110);
+  EXPECT_EQ(reply.TransferTime(), std::chrono::milliseconds(40));
 }
