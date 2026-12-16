@@ -29,7 +29,8 @@ ADDON_XML = 'inputstream.sabr/addon.xml.in'
 BUILD_WORKFLOW = '.github/workflows/build.yml'
 # These files are owned by the fork, not upstream. Resetting them after each true merge keeps upstream automation
 # changes out of the final tree while preserving trusted fork synchronization and release orchestration.
-FORK_CONTROLLED_PATHS = ('.github/workflows', 'scripts/sync_upstream_release.py')
+FORK_CONTROLLED_PATHS = ('.github/workflows', 'scripts/patch_release.py', 'scripts/sync_upstream_release.py',
+                         'tests/test_patch_release.py', 'tests/test_sync_upstream_release.py')
 
 
 class SyncError(RuntimeError):
@@ -138,6 +139,61 @@ def addon_version_in_worktree():
         return addon_version(handle.read())
 
 
+
+ADDON_VERSION_RE = re.compile(r'(<addon\b[^>]*?\bversion\s*=\s*)(["\'])(.*?)(\2)', re.DOTALL)
+ADDON_VERSION_MASK = '@ADDON_VERSION@'
+
+
+def replace_addon_version(xml_text, version):
+    """Replace the root add-on version attribute without reformatting the XML template."""
+    match = ADDON_VERSION_RE.search(xml_text)
+    if match is None:
+        raise SyncError('add-on XML is missing a root version attribute')
+    return xml_text[:match.start(3)] + version + xml_text[match.end(3):]
+
+
+def merge_file_text(run, ours, base, theirs):
+    """Three-way-merge text with git merge-file, or None when real conflicts remain."""
+    with tempfile.TemporaryDirectory() as temp_dir:
+        paths = []
+        for name, contents in (('ours', ours), ('base', base), ('theirs', theirs)):
+            path = os.path.join(temp_dir, name)
+            with open(path, 'w', encoding='utf-8') as handle:
+                handle.write(contents)
+            paths.append(path)
+        result = run(('git', 'merge-file', '-p', paths[0], paths[1], paths[2]), None)
+    if result.returncode == 0:
+        return result.stdout
+    if result.returncode == 1:
+        return None
+    detail = (result.stderr or result.stdout or '').strip()
+    raise SyncError('`git merge-file` failed%s' % (': ' + detail if detail else ''))
+
+
+def resolve_addon_xml_version_conflict(run):
+    """Resolve an add-on XML conflict while treating the version attribute as upstream-owned."""
+    try:
+        base = run_checked(run, ('git', 'show', ':1:%s' % ADDON_XML))
+        ours = run_checked(run, ('git', 'show', ':2:%s' % ADDON_XML))
+        theirs = run_checked(run, ('git', 'show', ':3:%s' % ADDON_XML))
+    except SyncError:
+        return False
+    merged = merge_file_text(run,
+                             replace_addon_version(ours, ADDON_VERSION_MASK),
+                             replace_addon_version(base, ADDON_VERSION_MASK),
+                             replace_addon_version(theirs, ADDON_VERSION_MASK))
+    if merged is None:
+        return False
+    upstream_version = addon_version(theirs)
+    merged = replace_addon_version(merged, upstream_version)
+    if addon_version(merged) != upstream_version:
+        return False
+    with open(ADDON_XML, 'w', encoding='utf-8') as handle:
+        handle.write(merged)
+    run_checked(run, ('git', 'add', '--', ADDON_XML))
+    return True
+
+
 def ensure_ready(run, branch):
     current = run_checked(run, ('git', 'branch', '--show-current')).strip()
     if current != branch:
@@ -200,9 +256,15 @@ def validation_commands(build_dir):
 
 def validate(run):
     """Build and test the merged tree in a temporary directory outside the checkout."""
-    with tempfile.TemporaryDirectory() as build_dir:
-        for command in validation_commands(build_dir):
-            run_checked(run, command)
+    # Untrusted test subprocesses must not be able to write the trusted validation output emitted after they finish.
+    output_path = os.environ.pop('GITHUB_OUTPUT', None)
+    try:
+        with tempfile.TemporaryDirectory() as build_dir:
+            for command in validation_commands(build_dir):
+                run_checked(run, command)
+    finally:
+        if output_path is not None:
+            os.environ['GITHUB_OUTPUT'] = output_path
 
 
 def validate_nexus_compatibility(workflow_source):
@@ -289,11 +351,19 @@ def prepare_merge(run, release, commit):
     result = run(('git', 'merge', '--no-ff', '--no-commit', commit), None)
     detail = (result.stderr or result.stdout or '').strip()
     conflicts = conflicted_paths(run)
+    merge_had_conflicts = bool(conflicts)
+    if ADDON_XML in conflicts:
+        try:
+            resolve_addon_xml_version_conflict(run)
+        except Exception:
+            abort_merge(run)
+            raise
+        conflicts = conflicted_paths(run)
     if conflicts and not all(is_fork_controlled(path) for path in conflicts):
         abort_merge(run)
         raise SyncError('upstream release %s did not merge cleanly; conflicts: %s' %
                         (release.tag, ', '.join(conflicts)))
-    if result.returncode != 0 and not conflicts:
+    if result.returncode != 0 and not conflicts and not merge_had_conflicts:
         abort_merge(run)
         raise SyncError('upstream release %s could not be merged%s; no release was published' %
                         (release.tag, ': ' + detail if detail else ''))
@@ -309,7 +379,14 @@ def validate_bootstrap(run, commit):
     validate_release_state(run, commit)
 
 
-def tag_and_push(run, tag, branch, push_branch):
+def upstream_tag_message(tag, upstream_notes=''):
+    message = 'Nexus backport of upstream %s' % tag
+    if upstream_notes.strip():
+        message += '\n\n## Upstream release notes\n\n%s' % upstream_notes.strip()
+    return message
+
+
+def tag_and_push(run, tag, branch, push_branch, upstream_notes=''):
     head = run_checked(run, ('git', 'rev-parse', 'HEAD')).strip()
     existing = local_tag_commit(run, tag)
     if existing and existing != head:
@@ -317,7 +394,7 @@ def tag_and_push(run, tag, branch, push_branch):
         run_checked(run, ('git', 'tag', '-d', tag))
         existing = ''
     if not existing:
-        run_checked(run, ('git', 'tag', '-a', tag, '-m', 'Nexus backport of upstream %s' % tag))
+        run_checked(run, ('git', 'tag', '-a', tag, '-m', upstream_tag_message(tag, upstream_notes)))
     tag_ref = f'refs/tags/{tag}:refs/tags/{tag}'
     if push_branch:
         run_checked(run, ('git', 'push', '--atomic', 'origin', f'HEAD:refs/heads/{branch}', tag_ref))
@@ -582,11 +659,11 @@ def publish_validated_sync(validated_payload, run=default_runner, upstream_repo=
             validate_static_release_state(run, commit)
             if tree_at(run, 'HEAD') != entry.tree:
                 raise SyncError('main no longer matches the validated bootstrap tree for %s' % entry.tag)
-            tag_and_push(run, entry.tag, branch, push_branch=False)
+            tag_and_push(run, entry.tag, branch, push_branch=False, upstream_notes=release.body)
         else:
             print('recreating validated merge for upstream release %s' % entry.tag)
             merge_validated_release(run, release, entry)
-            tag_and_push(run, entry.tag, branch, push_branch=True)
+            tag_and_push(run, entry.tag, branch, push_branch=True, upstream_notes=release.body)
         print('pushed %s; the tag build now owns binary packaging and release creation' % entry.tag)
         published += 1
     if not published:

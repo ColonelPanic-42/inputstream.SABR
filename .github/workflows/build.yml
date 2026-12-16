@@ -12,6 +12,9 @@ on:
         type: boolean
         default: false
 
+permissions:
+  contents: read
+
 env:
   ADDON_ID: inputstream.sabr
   KODI_REF: 20.5-Nexus
@@ -64,7 +67,7 @@ jobs:
       - name: Install pytest
         run: pip install pytest
       - name: Test
-        run: python3 -m pytest -q tests/test_sync_upstream_release.py
+        run: python3 -m pytest -q tests/test_sync_upstream_release.py tests/test_patch_release.py
 
   platforms:
     name: Platforms
@@ -175,6 +178,7 @@ jobs:
     needs: [format, tests, sync-script-tests, addon]
     runs-on: ubuntu-24.04
     permissions:
+      actions: read
       contents: write
     steps:
       - uses: actions/download-artifact@v8
@@ -185,8 +189,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          # A tag with a suffix (v21.1.0-beta1) is a pre-release.
+          # A tag with a suffix (v21.1.0-beta1) is a pre-release. The annotated tag message carries the
+          # curated upstream and/or fork patch release notes.
           prerelease=()
           case "${GITHUB_REF_NAME}" in *-*) prerelease=(--prerelease) ;; esac
           gh release create "${GITHUB_REF_NAME}" zips/*.zip "${prerelease[@]}" \
-            --repo "${GITHUB_REPOSITORY}" --title "${GITHUB_REF_NAME}" --generate-notes
+            --repo "${GITHUB_REPOSITORY}" --title "${GITHUB_REF_NAME}" --notes-from-tag

@@ -114,9 +114,9 @@ ctest --test-dir build --output-on-failure
 |---|---|
 | Formatting | `clang-format --dry-run --Werror` (version 18.1.8, Kodi's `.clang-format`) over every `.cpp` and `.h` |
 | Unit tests | builds the Kodi-free core with `BUILD_ADDON=OFF` and runs its googletest suite, on x86_64 and aarch64 |
-| Sync script tests | runs the upstream-release synchronization script's pytest suite |
+| Sync script tests | runs the upstream synchronization and patch-release scripts' pytest suites |
 | Add-on | builds through Kodi's `cmake/addons` at `20.5-Nexus`, as above, for Linux (x86_64, aarch64, armhf; in Debian 11, so the add-on loads on glibc 2.31 and newer), Android (arm64-v8a, armeabi-v7a), Windows (x86_64) and macOS (universal), uploading each add-on zip; for a `v*` tag (or a manual run with *all_platforms*) also Android (x86_64, x86) and Windows (x86). `.github/platforms.json` lists them |
-| Release | for a `v*` tag, once everything passes: a GitHub release named after the tag, with every zip attached; a tag with a suffix (`v21.1.0-beta1`) makes a pre-release |
+| Release | for a `v*` tag, once everything passes: a GitHub release named after the tag, with every zip attached; its notes come from the annotated tag message; a tag with a hyphenated suffix (`v21.1.0-beta1`) makes a pre-release |
 
 ## Upstream release synchronization
 
@@ -127,8 +127,10 @@ exact validated tree. Its publish job recreates those exact trees without execut
 pushes `main` and the release tag atomically. The pushed tag starts the build workflow above, which owns the
 per-platform binary builds, zips and GitHub release.
 
-Conflicts outside `.github/workflows/` and `scripts/sync_upstream_release.py` stop synchronization for manual
-resolution: they are real divergence between upstream and the Nexus backport. Fork tags, not a state file,
+Conflicts outside `.github/workflows/`, the fork's synchronization/patch-release scripts, and those scripts' pytest
+suites stop synchronization for manual resolution: they are real divergence between upstream and the Nexus backport.
+When `inputstream.sabr/addon.xml.in` conflicts, synchronization three-way-merges the rest of the template but treats
+the add-on `version` as upstream-owned, so a synchronized upstream release resets any fork patch suffix. Fork tags, not a state file,
 record what has been synchronized. Upstream release tags are fetched only into `refs/upstream-tags/*`, so they
 cannot collide with the fork's tags.
 
@@ -138,6 +140,28 @@ merges can carry workflow-file changes in their history, which `GITHUB_TOKEN` ca
 `GITHUB_TOKEN` do not trigger the tag build that creates binary releases. If a tag is pushed but its build
 fails, re-run that build after fixing the cause; the synchronization script does not move or recreate an
 existing tag.
+
+
+## Intermediate fork patch releases
+
+`.github/workflows/patch-release.yml` runs after a non-automation merge to `main` (and can be run manually). When
+`main` contains unreleased fork commits, it adds a resetting `+cpN` suffix to the current upstream base version in
+`inputstream.sabr/addon.xml.in`: `21.1.1+cp1` is newer than `21.1.1` for Kodi but older than the next upstream
+`21.1.2`. The first patch after a new upstream synchronization restarts at `cp1`.
+
+Like upstream synchronization, validation and publication are separate. The read-only validation job builds and
+tests the exact patch tree; the write-capable publish job recreates and compares that tree without running the
+tests, commits only the version bump, creates an annotated tag, and pushes `main` and the tag atomically. The tag
+message combines GitHub-generated pull-request notes for the fork patch with the corresponding upstream release
+notes. The pushed tag starts the build workflow, which owns the platform binary builds and GitHub release. A patch
+tag has no hyphenated suffix unless its upstream base version already has one, so a stable base produces a normal
+release rather than a pre-release.
+
+Publication uses the same `UPSTREAM_SYNC_TOKEN` secret as upstream synchronization, because tags pushed with
+`GITHUB_TOKEN` do not trigger the build workflow. If the tag is pushed but the binary build fails, re-run that
+build after fixing the cause; the patch workflow does not move or recreate an existing tag. Re-running a failed
+patch publish job is safe: it recognizes an already-pushed tag after verifying that its tree exactly matches the
+validated tree.
 
 To release manually instead, set the version in `inputstream.sabr/addon.xml.in`, commit, then tag and push the tag:
 `git tag v<version>` and `git push origin v<version>`. This fork intentionally keeps upstream's `21.x`
