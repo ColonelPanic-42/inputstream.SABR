@@ -127,6 +127,10 @@ size_t ChooseVideo(const std::vector<VideoCandidate>& candidates,
   if (up && currentFits &&
       (!inputs.upSwitchAllowed || inputs.bufferedAheadMs < inputs.upSwitchBufferMs))
     return current;
+  const bool down = next.height < playing.height;
+  if (down && currentFits && inputs.bufferedAheadMs >= DOWN_SWITCH_HOLD_MS &&
+      playing.bitrate <= static_cast<double>(inputs.bytesPerSecond * BITS_PER_BYTE))
+    return current;
   return target;
 }
 

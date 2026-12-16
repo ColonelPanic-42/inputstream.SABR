@@ -16,6 +16,12 @@ namespace sabr::player
 {
 
 constexpr int64_t UP_SWITCH_BUFFER_MS = 10000;
+/*!
+ * With this much held, a lower estimate doesn't switch down while it still carries the playing format's
+ * own bitrate: one slow reply (a small one is mostly round trip) would otherwise switch down and, seconds
+ * later, back up, and each switch makes Kodi reopen the decoder.
+ */
+constexpr int64_t DOWN_SWITCH_HOLD_MS = 10000;
 
 /*! \brief What the quality choice goes by. */
 struct QualityInputs
@@ -41,7 +47,9 @@ struct QualityInputs
  * The pick is the tallest candidate that fits 80 % of the bandwidth estimate and the display's height,
  * and of several that tall, the lowest bitrate: candidates can be of different codecs, and at one height
  * the more efficient codec needs less. The current format stays when it is that tall and fits. When none
- * fits, the pick is the lowest-bitrate one that fits the display. Switching down happens at once;
+ * fits, the pick is the lowest-bitrate one that fits the display. Switching down to a shorter format
+ * happens at once, unless at least DOWN_SWITCH_HOLD_MS is held and the estimate still carries the playing
+ * format's whole bitrate;
  * switching up only with at least upSwitchBufferMs held, so a short burst of speed doesn't cause a
  * switch the buffer can't carry. Without an estimate the current format stays, unless it's taller than the
  * display.

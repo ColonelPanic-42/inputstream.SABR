@@ -70,6 +70,17 @@ TEST(PlayerQualityChooser, SwitchesDownAtOnce)
   EXPECT_EQ(ChooseVideo(LADDER, 3, Inputs(4, 0, 0)), 1u);
 }
 
+TEST(PlayerQualityChooser, HoldsItsQualityThroughADipWithEnoughBuffered)
+{
+  // 2160p's 20 Mbit/s needs 25 at 80 %; at 22 the estimate still carries it whole, so with enough held
+  // it stays, and only switches down once little is held or the estimate can't carry it at all.
+  EXPECT_EQ(ChooseVideo(LADDER, 3, Inputs(22, 0, DOWN_SWITCH_HOLD_MS)), 3u);
+  EXPECT_EQ(ChooseVideo(LADDER, 3, Inputs(22, 0, DOWN_SWITCH_HOLD_MS - 1)), 2u);
+  EXPECT_EQ(ChooseVideo(LADDER, 3, Inputs(19, 0, 30000)), 2u);
+  // Taller than the display it still goes at once.
+  EXPECT_EQ(ChooseVideo(LADDER, 3, Inputs(100, 1080, 30000)), 2u);
+}
+
 TEST(PlayerQualityChooser, SwitchesUpOnlyWithEnoughBuffered)
 {
   EXPECT_EQ(ChooseVideo(LADDER, 1, Inputs(100, 0, UP_SWITCH_BUFFER_MS - 1)), 1u);
