@@ -13,7 +13,12 @@ endif()
 if(DEFINED ENV{ANDROID_PLATFORM})
   set(ANDROID_PLATFORM $ENV{ANDROID_PLATFORM})
 endif()
-set(ANDROID_STL c++_shared)
+# libc++ is linked into the add-on: Kodi's own libc++_shared.so comes from an older NDK (r21e for Kodi 21) than
+# the one building the add-on, and lacks symbols that newer libc++ headers make the add-on import, such as
+# std::basic_ifstream's. Kodi's add-on interface is C, so no C++ object crosses between the two copies.
+set(ANDROID_STL c++_static)
+# Keep the linked libc++ to the add-on: its symbols are not exported.
+string(APPEND CMAKE_SHARED_LINKER_FLAGS_INIT " -Wl,--exclude-libs,libc++_static.a -Wl,--exclude-libs,libc++abi.a")
 
 if(DEFINED ENV{ANDROID_NDK_HOME})
   set(_ndk $ENV{ANDROID_NDK_HOME})
