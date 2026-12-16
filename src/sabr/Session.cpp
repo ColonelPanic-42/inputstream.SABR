@@ -561,9 +561,20 @@ bool Session::OnStreamProtectionStatus(const std::vector<uint8_t>& payload)
   StreamProtectionStatus status;
   if (!DecodeStreamProtectionStatus(payload, status))
     return Fail(ErrorKind::MALFORMED_REPLY, "protection status");
+  ReportProtectionStatus(status.status);
   if (status.status == ATTESTATION_REQUIRED)
     return Fail(ErrorKind::PO_TOKEN_REQUIRED);
   return true;
+}
+
+/*! Tells the listener a status that differs from the last one. */
+void Session::ReportProtectionStatus(int32_t status)
+{
+  if (status == m_protectionStatus)
+    return;
+  m_protectionStatus = status;
+  if (m_protectionListener)
+    m_protectionListener(status, m_playerTimeMs);
 }
 
 bool Session::OnSabrContextUpdate(const std::vector<uint8_t>& payload)

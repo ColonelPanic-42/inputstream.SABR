@@ -20,6 +20,7 @@
 #include <atomic>
 #include <chrono>
 #include <cstdint>
+#include <functional>
 #include <map>
 #include <optional>
 #include <string>
@@ -36,6 +37,9 @@ constexpr int64_t LIVE_EDGE_MS = 9007199254740991;
 
 /*! \brief Whether a SABR address is a live stream's or a premiere's (its `source` parameter). */
 bool IsLiveAddress(const std::string& url);
+
+/*! \brief Told a new stream protection status and the player time when it came (see Session). */
+using ProtectionListener = std::function<void(int32_t status, int64_t playerTimeMs)>;
 
 /*! \brief What a caller hands the add-on to play one video through SABR. */
 struct SessionConfig
@@ -207,6 +211,15 @@ public:
   /*! \brief Why playback stopped, after Fetch() returned false. */
   const sabr::Error& Error() const { return m_error; }
 
+  /*!
+   * \brief Told each time the server's stream protection status changes, with the player time then, for
+   *        diagnosis: 1 fine, 2 attestation (a PO token) pending, 3 required (which stops playback).
+   */
+  void SetProtectionListener(ProtectionListener listener)
+  {
+    m_protectionListener = std::move(listener);
+  }
+
   const FormatState& Audio() const { return m_audio.Current(); }
   const FormatState& Video() const { return m_video.Current(); }
 
@@ -241,6 +254,7 @@ private:
   bool HeldToLiveHead() const;
   bool LiveEnded() const;
   bool OnStreamProtectionStatus(const std::vector<uint8_t>& payload);
+  void ReportProtectionStatus(int32_t status);
   bool OnReloadPlayerResponse(const std::vector<uint8_t>& payload);
   void SetUrl(const std::string& url);
   bool OnSabrContextUpdate(const std::vector<uint8_t>& payload);
@@ -285,6 +299,9 @@ private:
   NextRequestPolicy m_policy;
   int32_t m_backoffMs = 0;
   std::atomic<int64_t> m_playerTimeMs{0};
+  ProtectionListener m_protectionListener;
+  /*! The last stream protection status the server sent; 0 before any. */
+  int32_t m_protectionStatus = 0;
   std::atomic<bool> m_aborted{false};
   std::map<uint32_t, PendingSegment> m_pending;
   /*! Media segments the last reply was cut off in, with what arrived of them. */

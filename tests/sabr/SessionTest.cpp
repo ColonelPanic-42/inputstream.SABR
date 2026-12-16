@@ -260,6 +260,33 @@ TEST(SabrSession, CarriesOnWhileAttestationIsPending)
   EXPECT_EQ(session.Fetch(sink), FetchResult::OK);
 }
 
+TEST(SabrSession, ReportsEachProtectionStatusChange)
+{
+  // Replies with status 2, 2 again, then 3: the listener hears 2 once, then 3, each with the player time.
+  auto replyWithStatus = [](int32_t value)
+  {
+    Bytes reply;
+    Writer status;
+    status.Varint(1, value);
+    AddPart(reply, ump::PART_STREAM_PROTECTION_STATUS, status.Data());
+    return reply;
+  };
+  FakeTransport transport;
+  transport.replies = {replyWithStatus(2), replyWithStatus(2), replyWithStatus(3)};
+  Session session(Config(), transport);
+  std::vector<std::pair<int32_t, int64_t>> heard;
+  session.SetProtectionListener([&heard](int32_t status, int64_t playerTimeMs)
+                                { heard.emplace_back(status, playerTimeMs); });
+  RecordingSink sink;
+  session.SetPlayerTime(4000);
+  EXPECT_EQ(session.Fetch(sink), FetchResult::OK);
+  session.SetPlayerTime(5000);
+  EXPECT_EQ(session.Fetch(sink), FetchResult::OK);
+  session.Seek(120000);
+  EXPECT_EQ(session.Fetch(sink), FetchResult::FATAL);
+  EXPECT_EQ(heard, (std::vector<std::pair<int32_t, int64_t>>{{2, 4000}, {3, 120000}}));
+}
+
 TEST(SabrSession, RetriesWhenTheRequestFails)
 {
   FakeTransport transport;
