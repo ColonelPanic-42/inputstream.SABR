@@ -130,4 +130,11 @@ size_t ChooseVideo(const std::vector<VideoCandidate>& candidates,
   return target;
 }
 
+DisplaySize ChooseDisplaySize(DisplaySize current, DisplaySize largest, bool switchesMode)
+{
+  if (switchesMode && largest.width > current.width && largest.height > current.height)
+    return largest;
+  return current;
+}
+
 } // namespace sabr::player
