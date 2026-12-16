@@ -202,7 +202,9 @@ follow what the player reports holding:
 
 1. After each reply the Downloader adds its size and duration to `BandwidthEstimator` (an exponentially weighted
    average, replies under 64 KB left out) and asks `ChooseVideo` for the format to play: the tallest within 80 %
-   of the estimate and no taller than the display Kodi reports through `SetVideoResolution`, and of several
+   of the estimate and no taller than the display Kodi reports through `SetVideoResolution` (its largest mode
+   when Adjust refresh rate is on and the GUI is smaller, as Kodi then switches the mode for the video;
+   `ChooseDisplaySize`), and of several
    that tall the lowest bitrate (formats of different codecs can mix, and at one height the more efficient
    needs less), keeping a format as tall that still fits. It switches down at once but up only with 10 seconds
    held. `ChooseAudio` picks among the playing track's formats the highest bitrate within the other 20 %, by

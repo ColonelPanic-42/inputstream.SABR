@@ -18,6 +18,7 @@
 
 #include <kodi/Filesystem.h>
 #include <kodi/General.h>
+#include <kodi/gui/General.h>
 
 namespace sabr
 {
@@ -221,7 +222,11 @@ void CInputStream::SetVideoResolution(unsigned int width,
                                       unsigned int maxWidth,
                                       unsigned int maxHeight)
 {
-  SetVideoResolution(width, height);
+  const bool switchesMode =
+      kodi::gui::GetAdjustRefreshRateStatus() != ADJUST_REFRESHRATE_STATUS_OFF;
+  const player::DisplaySize size =
+      player::ChooseDisplaySize({width, height}, {maxWidth, maxHeight}, switchesMode);
+  SetVideoResolution(size.width, size.height);
 }
 
 void CInputStream::LogAudioQualitySwitch(const AudioTrack& format, uint64_t bytesPerSecond)

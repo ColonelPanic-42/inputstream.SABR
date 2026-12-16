@@ -33,6 +33,25 @@ QualityInputs Inputs(double megabitsPerSecond, uint32_t maxHeight, int64_t buffe
 
 } // namespace
 
+TEST(PlayerQualityChooser, GoesByTheLargestDisplayModeWhenKodiSwitchesToIt)
+{
+  // The GUI at 1080p on a 4K screen: with Adjust refresh rate on, Kodi switches the mode for the video.
+  const DisplaySize gui{1920, 1080};
+  const DisplaySize largest{3840, 2160};
+  DisplaySize size = ChooseDisplaySize(gui, largest, true);
+  EXPECT_EQ(size.width, 3840u);
+  EXPECT_EQ(size.height, 2160u);
+  // Off, the display stays at the GUI's size.
+  size = ChooseDisplaySize(gui, largest, false);
+  EXPECT_EQ(size.width, 1920u);
+  EXPECT_EQ(size.height, 1080u);
+  // Nothing larger to switch to.
+  size = ChooseDisplaySize(largest, largest, true);
+  EXPECT_EQ(size.height, 2160u);
+  size = ChooseDisplaySize(gui, {0, 0}, true);
+  EXPECT_EQ(size.height, 1080u);
+}
+
 TEST(PlayerQualityChooser, PicksTheBestFormatTheBandwidthCarries)
 {
   // 80 % of 8 Mbit/s is 6.4: 1080p fits, 2160p doesn't.

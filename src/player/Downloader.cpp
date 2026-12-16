@@ -369,7 +369,7 @@ void Downloader::AdaptQuality()
 {
   const ReplyStats& reply = m_session.LastReply();
   if (!PacedByEncoder(reply))
-    m_estimator.AddSample(reply.bytes, reply.elapsed);
+    m_estimator.AddSample(reply.bytes, reply.TransferTime());
   const QualityInputs inputs = CurrentInputs();
   ChooseVideoQuality(inputs);
   ChooseAudioQuality(inputs);

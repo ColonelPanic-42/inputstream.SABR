@@ -65,6 +65,8 @@ FetchResult Session::Fetch(SegmentSink& sink)
   const auto start = std::chrono::steady_clock::now();
   const std::vector<uint8_t> body = EncodeAbrRequest(BuildRequest());
   std::unique_ptr<net::ResponseStream> reply = m_transport.Post(RequestUrl(), body);
+  m_lastReply.waited = std::chrono::duration_cast<std::chrono::microseconds>(
+      std::chrono::steady_clock::now() - start);
   if (!reply)
   {
     Fail(ErrorKind::REQUEST_FAILED);
