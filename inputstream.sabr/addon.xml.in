@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <addon
   id="inputstream.sabr"
-  version="21.1.1"
+  version="21.1.1+cp1"
   name="InputStream SABR"
   provider-name="anxdpanic">
   <requires>@ADDON_DEPENDS@</requires>
