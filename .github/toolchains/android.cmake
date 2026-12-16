@@ -17,8 +17,6 @@ endif()
 # the one building the add-on, and lacks symbols that newer libc++ headers make the add-on import, such as
 # std::basic_ifstream's. Kodi's add-on interface is C, so no C++ object crosses between the two copies.
 set(ANDROID_STL c++_static)
-# Keep the linked libc++ to the add-on: its symbols are not exported.
-string(APPEND CMAKE_SHARED_LINKER_FLAGS_INIT " -Wl,--exclude-libs,libc++_static.a -Wl,--exclude-libs,libc++abi.a")
 
 if(DEFINED ENV{ANDROID_NDK_HOME})
   set(_ndk $ENV{ANDROID_NDK_HOME})
@@ -26,6 +24,9 @@ else()
   set(_ndk $ENV{ANDROID_NDK_LATEST_HOME})
 endif()
 include(${_ndk}/build/cmake/android.toolchain.cmake)
+# Keep the static libraries linked in, libc++ among them, to the add-on: their symbols are not exported. Set
+# after the NDK's toolchain, which sets the initial linker flags itself.
+string(APPEND CMAKE_SHARED_LINKER_FLAGS_INIT " -Wl,--exclude-libs,ALL")
 # The NDK looks for packages only in its sysroot, and Kodi's dev kit (KodiConfig.cmake) is outside it:
 # name its folder, which cmake/addons passes on as ADDON_DEPENDS_PATH.
 if(ADDON_DEPENDS_PATH)
