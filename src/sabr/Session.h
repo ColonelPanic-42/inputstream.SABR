@@ -57,6 +57,10 @@ struct ReplyStats
 {
   uint64_t bytes = 0;
   std::chrono::microseconds elapsed{0};
+  /*! The part of `elapsed` before the reply began: the request's round trip and the server's wait. */
+  std::chrono::microseconds waited{0};
+  /*! How long the body took to arrive, from its first byte to its last: what download speed goes by. */
+  std::chrono::microseconds TransferTime() const { return elapsed - waited; }
   /*! How many new media segments it delivered. */
   int mediaSegments = 0;
   /*! How much media time they cover: the longer of the audio and the video delivered. */

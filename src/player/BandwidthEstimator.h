@@ -16,14 +16,16 @@ namespace sabr::player
  * \brief Estimates download speed from how long replies take: an exponentially weighted average, so it
  *        follows changes within a few replies without jumping on one slow or fast one.
  *
- * Replies too small to measure (under MIN_BYTES) are left out; they are mostly request latency.
+ * The time a request waits for its reply to begin is left out: on a fast connection it is most of a
+ * small reply's time, and counting it made a 1 Gbit/s line read as 5-20 Mbit/s. Replies too small to
+ * measure (under MIN_BYTES) are left out too.
  */
 class BandwidthEstimator
 {
 public:
   static constexpr uint64_t MIN_BYTES = 64 * 1024;
 
-  /*! \brief Adds one reply: its size and how long it took from sending the request to its last byte. */
+  /*! \brief Adds one reply: its size and how long its body took, from first byte to last. */
   void AddSample(uint64_t bytes, std::chrono::microseconds elapsed);
 
   /*! \brief The estimate in bytes per second; 0 before any sample. */
