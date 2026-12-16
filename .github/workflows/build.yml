@@ -181,6 +181,11 @@ jobs:
       actions: read
       contents: write
     steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.ref }}
+          fetch-depth: 0
+
       - uses: actions/download-artifact@v8
         with:
           path: zips
@@ -194,4 +199,4 @@ jobs:
           prerelease=()
           case "${GITHUB_REF_NAME}" in *-*) prerelease=(--prerelease) ;; esac
           gh release create "${GITHUB_REF_NAME}" zips/*.zip "${prerelease[@]}" \
-            --repo "${GITHUB_REPOSITORY}" --title "${GITHUB_REF_NAME}" --notes-from-tag
+            --title "${GITHUB_REF_NAME}" --notes-from-tag

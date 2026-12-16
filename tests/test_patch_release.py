@@ -308,5 +308,6 @@ def test_build_workflow_uses_least_privilege_and_annotated_tag_notes():
 
     assert 'permissions:\n  contents: read' in workflow
     assert '--notes-from-tag' in workflow
+    assert '--repo ' not in workflow
     assert '--generate-notes' not in workflow
 

@@ -158,6 +158,7 @@ def test_build_release_uses_curated_annotated_tag_notes():
         workflow = handle.read()
 
     assert '--notes-from-tag' in workflow
+    assert '--repo ' not in workflow
     assert '--generate-notes' not in workflow
 
 
