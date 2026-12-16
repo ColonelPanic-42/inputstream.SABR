@@ -91,6 +91,7 @@ private:
   void StartWithAudioTrack(const FormatId& format, const std::vector<AudioTrack>& formats);
   static void LogQualitySwitch(const VideoCandidate& format, uint64_t bytesPerSecond);
   static void LogAudioQualitySwitch(const AudioTrack& format, uint64_t bytesPerSecond);
+  static void LogProtectionStatus(int32_t status, int64_t playerTimeMs);
   player::Reloader MakeReloader(const std::string& reloadUrl);
   std::unique_ptr<NResolver> MakeNResolver(const std::string& playerUrl);
   bool SolveAddressN(PlaybackProperties& playback);

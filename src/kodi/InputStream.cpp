@@ -231,6 +231,17 @@ void CInputStream::LogAudioQualitySwitch(const AudioTrack& format, uint64_t byte
             static_cast<unsigned long long>(bytesPerSecond * 8 / 1000));
 }
 
+/*! Logs a change of the server's stream protection status, at debug level, for diagnosing PO token refusals. */
+void CInputStream::LogProtectionStatus(int32_t status, int64_t playerTimeMs)
+{
+  const char* meaning = status == 1   ? "fine"
+                        : status == 2 ? "attestation pending"
+                        : status == 3 ? "attestation required"
+                                      : "unknown";
+  kodi::Log(ADDON_LOG_DEBUG, "%sstream protection status %d (%s) at %lld ms", LOG_PREFIX, status,
+            meaning, static_cast<long long>(playerTimeMs));
+}
+
 void CInputStream::LogQualitySwitch(const VideoCandidate& format, uint64_t bytesPerSecond)
 {
   kodi::Log(ADDON_LOG_INFO, "%sswitching video to itag %d (%ux%u) at %llu kbit/s estimated",
@@ -257,6 +268,7 @@ bool CInputStream::StartDownload(const kodi::addon::InputstreamProperty& props)
   if (!SolveAddressN(playback))
     return false;
   m_session = std::make_unique<Session>(playback.session, *m_transport);
+  m_session->SetProtectionListener(&CInputStream::LogProtectionStatus);
   m_demuxer = std::make_unique<demux::Demuxer>();
   m_downloader = std::make_unique<player::Downloader>(*m_session, *m_demuxer);
   m_downloader->SetVideoCandidates(playback.videoCandidates, &CInputStream::LogQualitySwitch);
