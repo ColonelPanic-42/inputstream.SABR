@@ -71,7 +71,10 @@ public:
    */
   bool DemuxSeekTime(double time, bool backwards, double& startpts) override;
 
-  /*! \brief The display's size: video quality stays within its height. */
+  /*!
+   * \brief The display's size: video quality stays within its height. Kodi gives its current size and the
+   *        largest the display allows; player::ChooseDisplaySize picks the one to go by.
+   */
   void SetVideoResolution(unsigned int width, unsigned int height) override;
   void SetVideoResolution(unsigned int width,
                           unsigned int height,

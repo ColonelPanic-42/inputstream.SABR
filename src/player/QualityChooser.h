@@ -66,4 +66,22 @@ size_t ChooseAudio(const std::vector<AudioTrack>& formats,
                    size_t current,
                    const QualityInputs& inputs);
 
+/*! \brief A display's size in pixels. */
+struct DisplaySize
+{
+  uint32_t width = 0;
+  uint32_t height = 0;
+};
+
+/*!
+ * \brief The display size formats are chosen for, from the two Kodi gives through SetVideoResolution: its
+ *        current one (the GUI's) and the largest mode the display allows.
+ *
+ * The largest when Kodi switches the display's mode for the video (Adjust refresh rate on: VideoPlayer
+ * switches for every setting but off) and the current one is smaller, as with the GUI at 1080p on a 4K
+ * screen: the mode Kodi switches to follows the video, so held to the GUI's size the video would never be
+ * taller than it. Otherwise the current one, the display staying as it is. inputstream.adaptive does the same.
+ */
+DisplaySize ChooseDisplaySize(DisplaySize current, DisplaySize largest, bool switchesMode);
+
 } // namespace sabr::player
