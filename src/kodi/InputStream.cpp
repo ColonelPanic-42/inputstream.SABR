@@ -202,7 +202,8 @@ bool CInputStream::DemuxSeekTime(double time, bool backwards, double& startpts)
 {
   if (!m_downloader)
     return false;
-  const int64_t timeMs = static_cast<int64_t>(time);
+  // Kodi asks for a time before the start when a step back is longer than the time played
+  const int64_t timeMs = std::max<int64_t>(static_cast<int64_t>(time), 0);
   m_downloader->Seek(timeMs);
   m_lastPtsMs = timeMs;
   startpts = static_cast<double>(timeMs) * 1000;
