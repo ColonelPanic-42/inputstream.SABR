@@ -92,6 +92,7 @@ Other platforms take more arguments to that first `cmake`, as CI passes them:
 |---|---|
 | Linux armhf, from x86_64 | `-DCMAKE_TOOLCHAIN_FILE=<checkout>/.github/toolchains/linux-armhf.cmake`, with `g++-arm-linux-gnueabihf` and `zlib1g-dev:armhf` installed (CI uses Debian 11, as below) |
 | Android | `-DCMAKE_TOOLCHAIN_FILE=<checkout>/.github/toolchains/android.cmake`, with `ANDROID_NDK_HOME`, `ANDROID_ABI` (`arm64-v8a` or `armeabi-v7a`) and `ANDROID_PLATFORM` (`android-21`) in the environment |
+| webOS (LG TVs), from x86_64 | `-DCMAKE_TOOLCHAIN_FILE=<checkout>/.github/toolchains/webos.cmake`, with `WEBOS_SDK` in the environment naming the [buildroot-nc4](https://github.com/openlgtv/buildroot-nc4) SDK's folder (`arm-webos-linux-gnueabi_sdk-buildroot`, after its `relocate-sdk.sh` has run); zlib, libstdc++ and libgcc are linked in |
 | Windows | `-G "Visual Studio 17 2022" -A x64`; zlib is built from `depends/windows` and linked in statically |
 | macOS | none; `CMAKE_OSX_ARCHITECTURES="arm64;x86_64"` in the environment makes one build for both |
 
@@ -114,7 +115,7 @@ ctest --test-dir build --output-on-failure
 |---|---|
 | Formatting | `clang-format --dry-run --Werror` (version 18.1.8, Kodi's `.clang-format`) over every `.cpp` and `.h` |
 | Unit tests | builds the Kodi-free core with `BUILD_ADDON=OFF` and runs its googletest suite, on x86_64 and aarch64 |
-| Add-on | builds through Kodi's `cmake/addons` at `21.3-Omega`, as above, for Linux (x86_64, aarch64, armhf; in Debian 11, so the add-on loads on glibc 2.31 and newer), Android (arm64-v8a, armeabi-v7a), Windows (x86_64) and macOS (universal), uploading each add-on zip; for a `v*` tag (or a manual run with *all_platforms*) also Android (x86_64, x86) and Windows (x86). `.github/platforms.json` lists them |
+| Add-on | builds through Kodi's `cmake/addons` at `21.3-Omega`, as above, for Linux (x86_64, aarch64, armhf; in Debian 11, so the add-on loads on glibc 2.31 and newer), Android (arm64-v8a, armeabi-v7a), webOS (armv7, with the buildroot-nc4 SDK), Windows (x86_64) and macOS (universal), uploading each add-on zip; for a `v*` tag (or a manual run with *all_platforms*) also Android (x86_64, x86) and Windows (x86). `.github/platforms.json` lists them |
 | Release | for a `v*` tag, once everything passes: a GitHub release named after the tag, with every zip attached; a tag with a suffix (`v21.1.0-beta1`) makes a pre-release |
 
 To release, set the version in `inputstream.sabr/addon.xml.in`, commit, then tag and push the tag:
