@@ -36,6 +36,10 @@ validated tree. Its publish job recreates those exact trees without executing me
 `main` and the release tag atomically. The pushed tag starts the build workflow, which owns the per-platform binary
 builds, zips and GitHub release.
 
+A pre-release published only from an upstream side branch, such as a beta for a future Kodi line, is skipped by
+automatic polling. It can still be synchronized explicitly after review, but it should not block the mainline
+release series or create conflict resolution work before upstream has committed that line to `main`.
+
 Conflicts outside the fork-owned paths stop synchronization for manual resolution: they are real divergence between
 upstream and the Nexus backport. When `inputstream.sabr/addon.xml.in` conflicts, synchronization three-way-merges
 the rest of the template but treats the add-on `version` as upstream-owned, so a synchronized upstream release
