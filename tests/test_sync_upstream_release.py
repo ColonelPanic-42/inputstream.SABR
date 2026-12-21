@@ -1182,6 +1182,16 @@ def test_build_release_depends_on_sync_script_tests():
     assert 'needs: [format, tests, sync-script-tests, addon]' in workflow
 
 
+def test_sync_workflow_runs_after_main_pushes_and_on_schedule():
+    workflow_path = os.path.join(ROOT, '.github', 'workflows', 'sync-upstream-release.yml')
+    with open(workflow_path, encoding='utf-8') as handle:
+        workflow = handle.read()
+
+    assert '  push:\n    branches: [main]\n' in workflow
+    assert '  schedule:\n' in workflow
+    assert '  workflow_dispatch:\n' in workflow
+
+
 def test_workflow_publish_job_can_use_outputs_from_a_failed_validation_job():
     workflow_path = os.path.join(ROOT, '.github', 'workflows', 'sync-upstream-release.yml')
     with open(workflow_path, encoding='utf-8') as handle:

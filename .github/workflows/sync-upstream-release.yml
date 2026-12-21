@@ -1,6 +1,8 @@
 name: Sync Upstream Release
 
 on:
+  push:
+    branches: [main]
   schedule:
     # Poll once per hour. GitHub schedules are best-effort and can be delayed or dropped.
     # Changing this cron value re-registers the schedule if GitHub silently stops dispatching it.
