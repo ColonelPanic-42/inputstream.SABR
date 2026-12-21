@@ -104,7 +104,12 @@ find_package(Threads REQUIRED)
 if(WIN32)
   set(ZLIB_USE_STATIC_LIBS ON)
 endif()
-find_package(ZLIB REQUIRED)
+# Set by .github/toolchains/webos.cmake: zlib is built from source and linked in.
+if(SABR_BUNDLED_ZLIB)
+  include(cmake/ZLIB.cmake)
+else()
+  find_package(ZLIB REQUIRED)
+endif()
 include(cmake/QuickJS.cmake)
 target_link_libraries(sabr_core PUBLIC Threads::Threads ZLIB::ZLIB quickjs)
 
@@ -133,10 +138,14 @@ if(BUILD_ADDON)
   )
 
   set(DEPLIBS sabr_core)
-  # On Android the add-on links libc++ in (see .github/toolchains/android.cmake): keep it and the other static
-  # libraries to the add-on, their symbols not exported.
-  if(ANDROID)
+  # On Android and webOS the add-on links its C++ library in (see .github/toolchains): keep it and the other
+  # static libraries to the add-on, their symbols not exported.
+  if(ANDROID OR SABR_STATIC_CXX_RUNTIME)
     list(APPEND DEPLIBS -Wl,--exclude-libs,ALL)
+  endif()
+  # Set by .github/toolchains/webos.cmake: libstdc++ and libgcc are linked in too.
+  if(SABR_STATIC_CXX_RUNTIME)
+    list(APPEND DEPLIBS -static-libstdc++ -static-libgcc)
   endif()
   build_addon(inputstream.sabr SABR DEPLIBS)
 endif()

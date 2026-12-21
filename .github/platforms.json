@@ -11,6 +11,8 @@
    "android_abi": "x86_64", "release": true},
   {"platform": "android-x86", "runner": "ubuntu-24.04", "toolchain": "android.cmake",
    "android_abi": "x86", "release": true},
+  {"platform": "webos-armv7", "runner": "ubuntu-24.04", "toolchain": "webos.cmake",
+   "webos_sdk": "2026.11-webos"},
   {"platform": "windows-x86_64", "runner": "windows-2022", "generator": "Visual Studio 17 2022",
    "arch": "x64"},
   {"platform": "windows-x86", "runner": "windows-2022", "generator": "Visual Studio 17 2022",

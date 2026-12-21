@@ -19,6 +19,8 @@ env:
   ADDON_ID: inputstream.sabr
   KODI_REF: 20.5-Nexus
   CLANG_FORMAT_VERSION: 18.1.8
+  # The webOS SDK named by webos_sdk in .github/platforms.json (2026.11-webos), x86_64 host build.
+  WEBOS_SDK_SHA256: 6037927d651a0ee7721337af5ee23f015cde5cfac298cd457db9d5f3df6c56f6
 
 jobs:
   format:
@@ -122,6 +124,17 @@ jobs:
           rm -f /etc/apt/sources.list.d/*
           apt-get -o Acquire::Check-Valid-Until=false update
           apt-get install -y --no-install-recommends ca-certificates git cmake make python3 "${packages[@]}"
+      - name: Install the webOS toolchain
+        if: matrix.webos_sdk != ''
+        run: |
+          sdk=arm-webos-linux-gnueabi_sdk-buildroot
+          curl -sSLf -o "${RUNNER_TEMP}/sdk.tar.gz" \
+            "https://github.com/openlgtv/buildroot-nc4/releases/download/${{ matrix.webos_sdk }}/${sdk}-x86_64.tar.gz"
+          echo "${WEBOS_SDK_SHA256}  ${RUNNER_TEMP}/sdk.tar.gz" | sha256sum -c -
+          tar xzf "${RUNNER_TEMP}/sdk.tar.gz" -C "${RUNNER_TEMP}"
+          rm "${RUNNER_TEMP}/sdk.tar.gz"
+          "${RUNNER_TEMP}/${sdk}/relocate-sdk.sh"
+          echo "WEBOS_SDK=${RUNNER_TEMP}/${sdk}" >> "$GITHUB_ENV"
       - name: Check out the add-on
         uses: actions/checkout@v7
         with:
