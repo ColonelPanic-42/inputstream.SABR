@@ -506,14 +506,18 @@ def validate_existing_fork_tag(run, release, upstream_release_commit):
 def mainline_releases_from_baseline(run, releases, baseline):
     """The baseline plus later releases whose commits descend from it.
 
-    This skips maintenance releases published for older upstream lines after the baseline. Such releases are not
-    upgrades for this fork and must not block later mainline releases.
+    Maintenance releases may be synchronized, but a pre-release published only from a side branch (for example a
+    future Kodi line's beta) is not an automatic upgrade for this fork. It can still be synchronized explicitly
+    once reviewed; leaving it out here prevents an untested side line from blocking later mainline releases.
     """
     selected = [baseline]
     baseline_commit = upstream_commit(run, baseline.tag)
     for candidate in releases[releases.index(baseline) + 1:]:
         candidate_commit = upstream_commit(run, candidate.tag)
-        if is_ancestor(run, baseline_commit, candidate_commit):
+        on_mainline = is_ancestor(run, candidate_commit, UPSTREAM_MAIN_REF)
+        if candidate.prerelease and not on_mainline:
+            print('skipping %s: it is a side-branch pre-release' % candidate.tag)
+        elif is_ancestor(run, baseline_commit, candidate_commit):
             selected.append(candidate)
         else:
             print('skipping %s: it does not descend from the %s mainline' % (candidate.tag, baseline.tag))

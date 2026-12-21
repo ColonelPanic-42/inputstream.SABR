@@ -356,8 +356,30 @@ def test_mainline_selection_skips_later_old_line_releases(monkeypatch):
     releases = [release('v1'), release('v1-hotfix', '2026-01-02T00:00:00Z'),
                 release('v2', '2026-01-03T00:00:00Z')]
     monkeypatch.setattr(sync, 'upstream_commit', lambda _run, tag: tag)
-    monkeypatch.setattr(sync, 'is_ancestor',
-                        lambda _run, commit, ref='HEAD': (commit, ref) == ('v1', 'v2'))
+
+    def ancestors(_run, commit, ref='HEAD'):
+        if ref == sync.UPSTREAM_MAIN_REF:
+            return commit in {'v1', 'v2'}
+        return (commit, ref) == ('v1', 'v2')
+
+    monkeypatch.setattr(sync, 'is_ancestor', ancestors)
+
+    selected = sync.mainline_releases_from_baseline(lambda args, cwd=None: completed(args), releases, releases[0])
+
+    assert [item.tag for item in selected] == ['v1', 'v2']
+
+
+def test_mainline_selection_skips_a_side_branch_prerelease(monkeypatch):
+    beta = release('v22-beta', '2026-01-02T00:00:00Z', prerelease=True)
+    releases = [release('v1'), beta, release('v2', '2026-01-03T00:00:00Z')]
+    monkeypatch.setattr(sync, 'upstream_commit', lambda _run, tag: tag)
+
+    def ancestors(_run, commit, ref='HEAD'):
+        if ref == sync.UPSTREAM_MAIN_REF:
+            return commit in {'v1', 'v2'}
+        return (commit, ref) in {('v1', 'v22-beta'), ('v1', 'v2')}
+
+    monkeypatch.setattr(sync, 'is_ancestor', ancestors)
 
     selected = sync.mainline_releases_from_baseline(lambda args, cwd=None: completed(args), releases, releases[0])
 
