@@ -1146,6 +1146,7 @@ def test_fork_release_documentation_is_separate_from_upstream_building_doc():
     assert '## Upstream release synchronization' in fork_doc
     assert '## Intermediate fork patch releases' in fork_doc
     assert 'docs/FORK.md' in readme
+    assert 'README.md' in sync.FORK_CONTROLLED_PATHS
 
 
 def test_webos_platform_has_matching_workflow_and_toolchain_support():

@@ -28,9 +28,10 @@ UPSTREAM_MAIN_REF = 'refs/upstream-main'
 ADDON_XML = 'inputstream.sabr/addon.xml.in'
 BUILD_WORKFLOW = '.github/workflows/build.yml'
 # These files are owned by the fork, not upstream. Resetting them after each true merge keeps upstream automation
-# changes out of the final tree while preserving trusted fork synchronization and release orchestration.
+# and fork-facing documentation changes out of the final tree while preserving trusted fork synchronization and
+# release orchestration.
 FORK_CONTROLLED_PATHS = ('.github/platforms.json', '.github/toolchains', '.github/workflows',
-                         'scripts/patch_release.py', 'scripts/sync_upstream_release.py',
+                         'README.md', 'scripts/patch_release.py', 'scripts/sync_upstream_release.py',
                          'tests/test_patch_release.py', 'tests/test_sync_upstream_release.py')
 
 

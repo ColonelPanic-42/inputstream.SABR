@@ -6,13 +6,14 @@ Kodi 20 (Nexus), InputStream API 3.2.0, while intentionally keeping upstream's `
 identifies the inputstream.sabr release lineage, while the Kodi version it loads on is determined by the Kodi
 add-on API dependencies generated at build time.
 
-## Fork-owned build definition
+## Fork-owned build definition and entry point
 
-The binary build definition is one fork-owned unit:
+The binary build definition and fork-facing entry point are one fork-owned unit:
 
 - `.github/workflows/`
 - `.github/platforms.json`
 - `.github/toolchains/`
+- `README.md`
 - `scripts/patch_release.py`
 - `scripts/sync_upstream_release.py`
 - `tests/test_patch_release.py`
