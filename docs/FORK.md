@@ -56,9 +56,11 @@ fixing the cause; the synchronization script does not move or recreate an existi
 ## Intermediate fork patch releases
 
 `.github/workflows/patch-release.yml` runs after pushes to `main` (and can be run manually). When `main` contains
-unreleased fork commits, it adds a resetting `+cpN` suffix to the current upstream base version in
-`inputstream.sabr/addon.xml.in`: `21.1.1+cp1` is newer than `21.1.1` for Kodi but older than the next upstream
-`21.1.2`. The first patch after a new upstream synchronization restarts at `cp1`. When that upstream base tag is
+unreleased changes to the compiled add-on or its packaged metadata (`src/`, `inputstream.sabr/`, `cmake/`,
+`depends/`, or the root `CMakeLists.txt`), it adds a resetting `+cpN` suffix to the current upstream base version
+in `inputstream.sabr/addon.xml.in`: `21.1.1+cp1` is newer than `21.1.1` for Kodi but older than the next upstream
+`21.1.2`. Automation, documentation, research, tooling and test-only changes do not create a user-facing patch
+release. The first patch after a new upstream synchronization restarts at `cp1`. When that upstream base tag is
 missing after a manual conflict-resolution merge, patch release skips it: upstream synchronization runs on the
 same push and owns bootstrapping the base tag.
 

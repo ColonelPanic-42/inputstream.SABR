@@ -30,6 +30,9 @@ UPSTREAM_REPO = 'anxdpanic/inputstream.SABR'
 BRANCH = 'main'
 PATCH_VERSION_RE = re.compile(r'^(?P<base>.+)\+cp(?P<number>[1-9][0-9]*)$')
 HEX40_RE = re.compile(r'^[0-9a-f]{40}$')
+# Inputs to the compiled add-on or its packaged metadata. Automation, documentation and tests do not need a
+# user-facing patch release on their own.
+PATCH_AFFECTED_PATHS = ('CMakeLists.txt', 'cmake/', 'depends/', 'inputstream.sabr/', 'src/')
 
 
 class PatchReleasePlan(NamedTuple):
@@ -96,6 +99,16 @@ def write_tree(run):
     return sync.run_checked(run, ('git', 'write-tree')).strip()
 
 
+def affects_patch_release(path):
+    return path == 'CMakeLists.txt' or any(path.startswith(affected) for affected in PATCH_AFFECTED_PATHS
+                                           if affected.endswith('/'))
+
+
+def has_patch_release_changes(run, boundary_tag):
+    diff = sync.run_checked(run, ('git', 'diff', '--name-only', '%s..HEAD' % boundary_tag))
+    return any(affects_patch_release(path) for path in diff.splitlines())
+
+
 def plan_patch_release(run):
     """Return the tag required at HEAD, or None when HEAD already has its patch tag."""
     version = sync.addon_version_in_worktree()
@@ -114,6 +127,9 @@ def plan_patch_release(run):
         # Upstream synchronization owns bootstrapping this missing base tag and runs on the same main push.
         return None
     if not number and head == current_tag_commit:
+        return None
+
+    if not has_patch_release_changes(run, current_tag):
         return None
 
     next_number = number + 1
