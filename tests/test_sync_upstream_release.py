@@ -173,10 +173,18 @@ def test_upstream_tag_message_lists_fork_owned_changes_for_review():
     assert '- `.github/workflows/build.yml`' in message
 
 
-def test_report_upstream_controlled_changes_warns_without_failing(capsys):
+def test_report_upstream_controlled_changes_warns_without_failing(capsys, monkeypatch):
+    monkeypatch.delenv('GITHUB_ACTIONS', raising=False)
     sync.report_upstream_controlled_changes(release('v1'), ['.github/platforms.json'])
 
     assert 'warning: upstream changed fork-owned files in v1' in capsys.readouterr().out
+
+
+def test_report_upstream_controlled_changes_uses_github_actions_warning(capsys, monkeypatch):
+    monkeypatch.setenv('GITHUB_ACTIONS', 'true')
+    sync.report_upstream_controlled_changes(release('v1'), ['.github/platforms.json'])
+
+    assert '::warning::upstream changed fork-owned files in v1' in capsys.readouterr().out
 
 
 def test_build_release_uses_curated_annotated_tag_notes():
