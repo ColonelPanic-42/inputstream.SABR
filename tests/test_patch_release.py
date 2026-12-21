@@ -78,13 +78,12 @@ def test_plan_recovers_an_untagged_patch_version_without_incrementing(monkeypatc
                                           'v21.1.1+cp3', 'v21.1.1+cp2')
 
 
-def test_plan_skips_a_tagged_patch_head_and_requires_the_upstream_base(monkeypatch):
+def test_plan_skips_a_tagged_patch_head_and_a_missing_upstream_base(monkeypatch):
     configure_plan(monkeypatch, '21.1.1+cp1', 'patch-head', {'v21.1.1+cp1': 'patch-head'})
     assert patch.plan_patch_release(lambda *args: completed()) is None
 
     configure_plan(monkeypatch, '21.1.1', 'new-head', {})
-    with pytest.raises(sync.SyncError, match='upstream base release tag'):
-        patch.plan_patch_release(lambda *args: completed())
+    assert patch.plan_patch_release(lambda *args: completed()) is None  # upstream synchronization owns that tag
 
 
 def test_patch_release_notes_combine_generated_prs_and_upstream_notes():

@@ -30,10 +30,10 @@ pytest suites, and creating GitHub releases with `--notes-from-tag` so the curat
 
 ## Upstream release synchronization
 
-`.github/workflows/sync-upstream-release.yml` polls upstream once per hour (and can be run manually, optionally
-for one tag or as a dry run). Its validation job true-merges each unpublished upstream release in a read-only
-job, keeps this fork's owned files rather than upstream's, builds and runs the unit tests, and records the exact
-validated tree. Its publish job recreates those exact trees without executing merged upstream code, then pushes
+`.github/workflows/sync-upstream-release.yml` runs after pushes to `main`, polls upstream once per hour, and can
+be run manually, optionally for one tag or as a dry run. Its validation job true-merges each unpublished upstream
+release in a read-only job, keeps this fork's owned files rather than upstream's, builds and runs the unit tests,
+and records the exact validated tree. Its publish job recreates those exact trees without executing merged upstream code, then pushes
 `main` and the release tag atomically. The pushed tag starts the build workflow, which owns the per-platform binary
 builds, zips and GitHub release.
 
@@ -55,10 +55,12 @@ fixing the cause; the synchronization script does not move or recreate an existi
 
 ## Intermediate fork patch releases
 
-`.github/workflows/patch-release.yml` runs after a non-automation merge to `main` (and can be run manually). When
-`main` contains unreleased fork commits, it adds a resetting `+cpN` suffix to the current upstream base version in
+`.github/workflows/patch-release.yml` runs after pushes to `main` (and can be run manually). When `main` contains
+unreleased fork commits, it adds a resetting `+cpN` suffix to the current upstream base version in
 `inputstream.sabr/addon.xml.in`: `21.1.1+cp1` is newer than `21.1.1` for Kodi but older than the next upstream
-`21.1.2`. The first patch after a new upstream synchronization restarts at `cp1`.
+`21.1.2`. The first patch after a new upstream synchronization restarts at `cp1`. When that upstream base tag is
+missing after a manual conflict-resolution merge, patch release skips it: upstream synchronization runs on the
+same push and owns bootstrapping the base tag.
 
 Like upstream synchronization, validation and publication are separate. The read-only validation job builds and
 tests the exact patch tree; the write-capable publish job recreates and compares that tree without running the

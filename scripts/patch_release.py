@@ -111,8 +111,8 @@ def plan_patch_release(run):
         return PatchReleasePlan('publish-current', base_version, version, current_tag,
                                 previous_patch_tag(base_version, number))
     if not current_tag_commit:
-        raise sync.SyncError('upstream base release tag %s is missing; synchronize it before patch releases' %
-                             current_tag)
+        # Upstream synchronization owns bootstrapping this missing base tag and runs on the same main push.
+        return None
     if not number and head == current_tag_commit:
         return None
 
@@ -167,7 +167,7 @@ def validate_patch_tree(run):
 def write_patch_validation_output(validated):
     output_path = os.environ.get('GITHUB_OUTPUT')
     if validated is None:
-        print('HEAD is already tagged; no patch release is needed')
+        print('no patch release is needed')
         if output_path:
             with open(output_path, 'a', encoding='utf-8') as output:
                 output.write('count=0\n')
