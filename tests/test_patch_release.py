@@ -47,10 +47,11 @@ def test_patch_version_parsing_and_tag_encoding_boundaries():
         patch.patched_version('21.1.1', 0)
 
 
-def configure_plan(monkeypatch, version, head, tags):
+def configure_plan(monkeypatch, version, head, tags, has_changes=True):
     monkeypatch.setattr(sync, 'addon_version_in_worktree', lambda: version)
     monkeypatch.setattr(sync, 'local_tag_commit', lambda run, tag: tags.get(tag, ''))
     monkeypatch.setattr(patch, 'head_commit', lambda run: head)
+    monkeypatch.setattr(patch, 'has_patch_release_changes', lambda run, tag: has_changes)
 
 
 def test_plan_bumps_to_cp1_after_user_commits_on_an_upstream_release(monkeypatch):
@@ -84,6 +85,45 @@ def test_plan_skips_a_tagged_patch_head_and_a_missing_upstream_base(monkeypatch)
 
     configure_plan(monkeypatch, '21.1.1', 'new-head', {})
     assert patch.plan_patch_release(lambda *args: completed()) is None  # upstream synchronization owns that tag
+
+
+@pytest.mark.parametrize(('paths', 'expected'), [
+    ('docs/FORK.md\nscripts/patch_release.py\ntests/test_patch_release.py\n', False),
+    ('src/player/Downloader.cpp\n', True),
+    ('inputstream.sabr/resources/ejs/core.min.js\n', True),
+    ('cmake/QuickJS.cmake\n', True),
+    ('depends/windows/zlib/01-zlib.patch\n', True),
+    ('CMakeLists.txt\n', True),
+])
+def test_patch_release_change_detection_only_counts_packaged_addon_inputs(paths, expected):
+    commands = []
+
+    def runner(args, cwd=None):
+        commands.append(tuple(args))
+        return completed(stdout=paths)
+
+    assert patch.has_patch_release_changes(runner, 'v21.1.1') is expected
+    assert commands == [('git', 'diff', '--name-only', 'v21.1.1..HEAD')]
+
+
+def test_plan_skips_automation_only_commits_after_a_release(monkeypatch):
+    boundaries = []
+    configure_plan(monkeypatch, '21.1.1', 'new-head', {'v21.1.1': 'base-head'})
+    monkeypatch.setattr(patch, 'has_patch_release_changes',
+                        lambda run, tag: boundaries.append(tag) or False)
+
+    assert patch.plan_patch_release(lambda *args: completed()) is None
+    assert boundaries == ['v21.1.1']
+
+
+def test_plan_compares_automation_only_commits_against_the_latest_patch_tag(monkeypatch):
+    boundaries = []
+    configure_plan(monkeypatch, '21.1.1+cp1', 'new-head', {'v21.1.1+cp1': 'patch-head'})
+    monkeypatch.setattr(patch, 'has_patch_release_changes',
+                        lambda run, tag: boundaries.append(tag) or False)
+
+    assert patch.plan_patch_release(lambda *args: completed()) is None
+    assert boundaries == ['v21.1.1+cp1']
 
 
 def test_patch_release_notes_combine_generated_prs_and_upstream_notes():
