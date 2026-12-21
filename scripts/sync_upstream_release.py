@@ -29,7 +29,8 @@ ADDON_XML = 'inputstream.sabr/addon.xml.in'
 BUILD_WORKFLOW = '.github/workflows/build.yml'
 # These files are owned by the fork, not upstream. Resetting them after each true merge keeps upstream automation
 # changes out of the final tree while preserving trusted fork synchronization and release orchestration.
-FORK_CONTROLLED_PATHS = ('.github/workflows', 'scripts/patch_release.py', 'scripts/sync_upstream_release.py',
+FORK_CONTROLLED_PATHS = ('.github/platforms.json', '.github/toolchains', '.github/workflows',
+                         'scripts/patch_release.py', 'scripts/sync_upstream_release.py',
                          'tests/test_patch_release.py', 'tests/test_sync_upstream_release.py')
 
 
@@ -345,8 +346,9 @@ def abort_merge(run):
 def prepare_merge(run, release, commit):
     """Merge the upstream release into the worktree, preserving true upstream ancestry.
 
-    Fork-owned automation paths are reset to the fork version after the merge. Conflicts outside those paths abort:
-    they represent real divergence between upstream and the Nexus backport and need manual resolution.
+    Fork-owned automation paths are reset to the fork version after the merge. They are excluded before conflicts
+    are reported, so upstream changes to them never become manual merge noise; conflicts outside those paths abort
+    because they represent real divergence between upstream and the Nexus backport.
     """
     result = run(('git', 'merge', '--no-ff', '--no-commit', commit), None)
     detail = (result.stderr or result.stdout or '').strip()
@@ -359,10 +361,11 @@ def prepare_merge(run, release, commit):
             abort_merge(run)
             raise
         conflicts = conflicted_paths(run)
-    if conflicts and not all(is_fork_controlled(path) for path in conflicts):
+    uncontrolled = [path for path in conflicts if not is_fork_controlled(path)]
+    if uncontrolled:
         abort_merge(run)
         raise SyncError('upstream release %s did not merge cleanly; conflicts: %s' %
-                        (release.tag, ', '.join(conflicts)))
+                        (release.tag, ', '.join(uncontrolled)))
     if result.returncode != 0 and not conflicts and not merge_had_conflicts:
         abort_merge(run)
         raise SyncError('upstream release %s could not be merged%s; no release was published' %
@@ -379,14 +382,41 @@ def validate_bootstrap(run, commit):
     validate_release_state(run, commit)
 
 
-def upstream_tag_message(tag, upstream_notes=''):
+def upstream_controlled_changes(run, commit):
+    """Fork-owned paths upstream changed since the merge base; their content is deliberately not merged."""
+    base = run_checked(run, ('git', 'merge-base', 'HEAD', commit)).strip()
+    output = run_checked(run, ('git', 'diff', '--name-only', base, commit, '--') + FORK_CONTROLLED_PATHS)
+    return sorted(line for line in output.splitlines() if line)
+
+
+def fork_owned_review_section(paths):
+    lines = '\n'.join('- `%s`' % path for path in paths)
+    return ('## Fork-owned upstream files changed\n\n'
+            'Upstream changed files this fork intentionally owns. Synchronization kept the fork versions; '
+            'review the upstream changes for manual backports:\n\n%s' % lines)
+
+
+def report_upstream_controlled_changes(release, paths):
+    if not paths:
+        return
+    message = ('upstream changed fork-owned files in %s; review them for manual backports: %s' %
+               (release.tag, ', '.join(paths)))
+    if os.environ.get('GITHUB_ACTIONS') == 'true':
+        print('::warning::%s' % message)
+    else:
+        print('warning: %s' % message)
+
+
+def upstream_tag_message(tag, upstream_notes='', controlled_paths=()):
     message = 'Nexus backport of upstream %s' % tag
     if upstream_notes.strip():
         message += '\n\n## Upstream release notes\n\n%s' % upstream_notes.strip()
+    if controlled_paths:
+        message += '\n\n%s' % fork_owned_review_section(controlled_paths)
     return message
 
 
-def tag_and_push(run, tag, branch, push_branch, upstream_notes=''):
+def tag_and_push(run, tag, branch, push_branch, upstream_notes='', controlled_paths=()):
     head = run_checked(run, ('git', 'rev-parse', 'HEAD')).strip()
     existing = local_tag_commit(run, tag)
     if existing and existing != head:
@@ -394,7 +424,8 @@ def tag_and_push(run, tag, branch, push_branch, upstream_notes=''):
         run_checked(run, ('git', 'tag', '-d', tag))
         existing = ''
     if not existing:
-        run_checked(run, ('git', 'tag', '-a', '--cleanup=verbatim', tag, '-m', upstream_tag_message(tag, upstream_notes)))
+        run_checked(run, ('git', 'tag', '-a', '--cleanup=verbatim', tag, '-m',
+                          upstream_tag_message(tag, upstream_notes, controlled_paths)))
     tag_ref = f'refs/tags/{tag}:refs/tags/{tag}'
     if push_branch:
         run_checked(run, ('git', 'push', '--atomic', 'origin', f'HEAD:refs/heads/{branch}', tag_ref))
@@ -595,23 +626,31 @@ def validate_sync(run=default_runner, upstream_repo=UPSTREAM_REPO, branch='main'
     return len(validated)
 
 
-def commit_merge(run, release, upstream_release_commit):
+def commit_merge(run, release, upstream_release_commit, controlled_paths=()):
     message = ('Backport upstream release %s\n\nUpstream-Commit: %s' % (release.tag, upstream_release_commit))
+    if controlled_paths:
+        message += ('\n\nFork-owned upstream files changed; review for manual backports:\n' +
+                    '\n'.join('- %s' % path for path in controlled_paths))
     run_checked(run, ('git', 'commit', '--allow-empty', '-m', message))
 
 
 def merge_release(run, release, commit):
+    controlled = upstream_controlled_changes(run, commit)
+    report_upstream_controlled_changes(release, controlled)
     prepare_merge(run, release, commit)
     try:
         validate_release_state(run, commit)
     except Exception:
         abort_merge(run)
         raise
-    commit_merge(run, release, commit)
+    commit_merge(run, release, commit, controlled)
+    return controlled
 
 
 def merge_validated_release(run, release, entry):
     """Recreate a validated merge without executing any merged code, requiring the exact validated tree."""
+    controlled = upstream_controlled_changes(run, entry.upstream_commit)
+    report_upstream_controlled_changes(release, controlled)
     prepare_merge(run, release, entry.upstream_commit)
     try:
         validate_static_release_state(run, entry.upstream_commit)
@@ -621,7 +660,8 @@ def merge_validated_release(run, release, entry):
     except Exception:
         abort_merge(run)
         raise
-    commit_merge(run, release, entry.upstream_commit)
+    commit_merge(run, release, entry.upstream_commit, controlled)
+    return controlled
 
 
 def publish_validated_sync(validated_payload, run=default_runner, upstream_repo=UPSTREAM_REPO, branch='main',
@@ -662,8 +702,9 @@ def publish_validated_sync(validated_payload, run=default_runner, upstream_repo=
             tag_and_push(run, entry.tag, branch, push_branch=False, upstream_notes=release.body)
         else:
             print('recreating validated merge for upstream release %s' % entry.tag)
-            merge_validated_release(run, release, entry)
-            tag_and_push(run, entry.tag, branch, push_branch=True, upstream_notes=release.body)
+            controlled = merge_validated_release(run, release, entry)
+            tag_and_push(run, entry.tag, branch, push_branch=True, upstream_notes=release.body,
+                         controlled_paths=controlled)
         print('pushed %s; the tag build now owns binary packaging and release creation' % entry.tag)
         published += 1
     if not published:

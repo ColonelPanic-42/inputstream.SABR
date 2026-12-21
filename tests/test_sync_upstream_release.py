@@ -153,6 +153,32 @@ def test_upstream_tag_message_includes_upstream_notes_when_available():
                        '## What changed\n\n* upstream fix')
 
 
+def test_upstream_controlled_changes_scopes_diff_to_fork_owned_paths():
+    diff = ('git', 'diff', '--name-only', 'base', 'upstream-commit', '--') + sync.FORK_CONTROLLED_PATHS
+    run = runner_for({
+        ('git', 'merge-base', 'HEAD', 'upstream-commit'): completed('merge-base', stdout='base\n'),
+        diff: completed('diff', stdout='.github/workflows/build.yml\n.github/platforms.json\n'),
+    })
+
+    assert sync.upstream_controlled_changes(run, 'upstream-commit') == [
+        '.github/platforms.json', '.github/workflows/build.yml']
+    assert [call[0] for call in run.calls] == [('git', 'merge-base', 'HEAD', 'upstream-commit'), diff]
+
+
+def test_upstream_tag_message_lists_fork_owned_changes_for_review():
+    message = sync.upstream_tag_message('v21.1.1', controlled_paths=['.github/workflows/build.yml'])
+
+    assert '## Fork-owned upstream files changed' in message
+    assert 'review the upstream changes for manual backports' in message
+    assert '- `.github/workflows/build.yml`' in message
+
+
+def test_report_upstream_controlled_changes_warns_without_failing(capsys):
+    sync.report_upstream_controlled_changes(release('v1'), ['.github/platforms.json'])
+
+    assert 'warning: upstream changed fork-owned files in v1' in capsys.readouterr().out
+
+
 def test_build_release_uses_curated_annotated_tag_notes():
     with open(os.path.join(ROOT, '.github', 'workflows', 'build.yml'), encoding='utf-8') as handle:
         workflow = handle.read()
@@ -216,8 +242,28 @@ def test_merge_conflict_aborts_without_commit_or_validation(monkeypatch):
     assert not any(command[:2] == ('git', 'commit') for command in commands)
 
 
+def test_controlled_conflict_is_not_reported_or_normalized_when_real_conflict_aborts(monkeypatch):
+    run = runner_for({
+        ('git', 'merge', '--no-ff', '--no-commit', 'upstream-commit'): completed('merge', 1, stderr='conflict'),
+        ('git', 'diff', '--name-only', '--diff-filter=U'): completed(
+            'diff', stdout='content.txt\n.github/workflows/build.yml\n'),
+    })
+    normalized = []
+    monkeypatch.setattr(sync, 'normalize_fork_controlled_paths', lambda *_: normalized.append(True))
+
+    with pytest.raises(sync.SyncError) as error:
+        sync.prepare_merge(run, release('v1'), 'upstream-commit')
+
+    assert 'content.txt' in str(error.value)
+    assert '.github/workflows/build.yml' not in str(error.value)
+    assert normalized == []
+    assert ('git', 'merge', '--abort') in [call[0] for call in run.calls]
+
+
 def test_validation_failure_aborts_merge_before_commit(monkeypatch):
-    run = runner_for()
+    run = runner_for({
+        ('git', 'merge-base', 'HEAD', 'upstream-commit'): completed('merge-base', stdout='base\n'),
+    })
 
     def fail_validation(*_):
         raise sync.SyncError('tests failed')
@@ -230,6 +276,8 @@ def test_validation_failure_aborts_merge_before_commit(monkeypatch):
 
     commands = [call[0] for call in run.calls]
     assert commands == [
+        ('git', 'merge-base', 'HEAD', 'upstream-commit'),
+        ('git', 'diff', '--name-only', 'base', 'upstream-commit', '--') + sync.FORK_CONTROLLED_PATHS,
         ('git', 'merge', '--no-ff', '--no-commit', 'upstream-commit'),
         ('git', 'diff', '--name-only', '--diff-filter=U'),
         ('git', 'diff', '--name-only', '--diff-filter=U'),
@@ -348,26 +396,35 @@ def test_existing_fork_tag_accepts_fork_only_backport_commit(monkeypatch):
 def test_prepare_merge_resolves_controlled_conflicts_and_removes_upstream_workflows(monkeypatch, tmp_path):
     repo = tmp_path / 'repo'
     workflow = repo / '.github' / 'workflows'
+    toolchains = repo / '.github' / 'toolchains'
+    platforms = repo / '.github' / 'platforms.json'
     scripts = repo / 'scripts'
     workflow.mkdir(parents=True)
+    toolchains.mkdir(parents=True)
     scripts.mkdir(parents=True)
     (workflow / 'build.yml').write_text('base workflow\n', encoding='utf-8')
+    (toolchains / 'android.cmake').write_text('base toolchain\n', encoding='utf-8')
+    platforms.write_text('base platforms\n', encoding='utf-8')
     (scripts / 'sync_upstream_release.py').write_text('base sync\n', encoding='utf-8')
     (repo / 'content.txt').write_text('base\n', encoding='utf-8')
     git = init_repo(repo)
-    git('add', 'content.txt', 'scripts/sync_upstream_release.py', '.github/workflows/build.yml')
+    git('add', 'content.txt', 'scripts/sync_upstream_release.py', '.github')
     git('commit', '-qm', 'base')
     git('checkout', '-q', '-b', 'upstream')
     (workflow / 'build.yml').write_text('upstream workflow\n', encoding='utf-8')
     (workflow / 'upstream-only.yml').write_text('upstream only\n', encoding='utf-8')
+    (toolchains / 'android.cmake').write_text('upstream toolchain\n', encoding='utf-8')
+    (toolchains / 'webos.cmake').write_text('upstream webOS toolchain\n', encoding='utf-8')
+    platforms.write_text('upstream platforms\n', encoding='utf-8')
     (scripts / 'sync_upstream_release.py').write_text('upstream sync\n', encoding='utf-8')
     (repo / 'content.txt').write_text('upstream\n', encoding='utf-8')
-    git('add', 'content.txt', 'scripts/sync_upstream_release.py', '.github/workflows')
+    git('add', 'content.txt', 'scripts/sync_upstream_release.py', '.github')
     git('commit', '-qm', 'upstream changes')
     upstream_commit = git('rev-parse', 'HEAD').stdout.strip()
     git('checkout', '-q', 'main')
     (workflow / 'build.yml').write_text('fork workflow\n', encoding='utf-8')
-    git('add', '.github/workflows/build.yml')
+    platforms.write_text('fork platforms\n', encoding='utf-8')
+    git('add', '.github/workflows/build.yml', '.github/platforms.json')
     git('commit', '-qm', 'fork controls files')
 
     def run(args, cwd=None):
@@ -378,6 +435,9 @@ def test_prepare_merge_resolves_controlled_conflicts_and_removes_upstream_workfl
 
     assert (workflow / 'build.yml').read_text(encoding='utf-8') == 'fork workflow\n'
     assert not (workflow / 'upstream-only.yml').exists()
+    assert (toolchains / 'android.cmake').read_text(encoding='utf-8') == 'base toolchain\n'
+    assert not (toolchains / 'webos.cmake').exists()
+    assert platforms.read_text(encoding='utf-8') == 'fork platforms\n'
     assert (scripts / 'sync_upstream_release.py').read_text(encoding='utf-8') == 'base sync\n'
     assert (repo / 'content.txt').read_text(encoding='utf-8') == 'upstream\n'
     assert sync.conflicted_paths(run) == []
@@ -1049,6 +1109,37 @@ def test_main_dispatches_validate_and_publish_modes(monkeypatch):
 def test_main_rejects_publish_only_options(capsys):
     assert sync.main(['--publish-validated', '[]', '--dry-run']) == 1
     assert 'only meaningful with --validate-only' in capsys.readouterr().err
+
+
+def test_fork_release_documentation_is_separate_from_upstream_building_doc():
+    with open(os.path.join(ROOT, 'docs', 'BUILDING.md'), encoding='utf-8') as handle:
+        upstream_building = handle.read()
+    with open(os.path.join(ROOT, 'docs', 'FORK.md'), encoding='utf-8') as handle:
+        fork_doc = handle.read()
+    with open(os.path.join(ROOT, 'README.md'), encoding='utf-8') as handle:
+        readme = handle.read()
+
+    assert 'Upstream release synchronization' not in upstream_building
+    assert 'Intermediate fork patch releases' not in upstream_building
+    assert '## Upstream release synchronization' in fork_doc
+    assert '## Intermediate fork patch releases' in fork_doc
+    assert 'docs/FORK.md' in readme
+
+
+def test_webos_platform_has_matching_workflow_and_toolchain_support():
+    platforms_path = os.path.join(ROOT, '.github', 'platforms.json')
+    with open(platforms_path, encoding='utf-8') as handle:
+        platforms = json.load(handle)
+    webos = [platform for platform in platforms if platform.get('webos_sdk')]
+    with open(os.path.join(ROOT, '.github', 'workflows', 'build.yml'), encoding='utf-8') as handle:
+        workflow = handle.read()
+
+    assert [platform['platform'] for platform in webos] == ['webos-armv7']
+    assert 'Install the webOS toolchain' in workflow
+    assert 'WEBOS_SDK_SHA256' in workflow
+    assert os.path.exists(os.path.join(ROOT, '.github', 'toolchains', webos[0]['toolchain']))
+    assert '.github/platforms.json' in sync.FORK_CONTROLLED_PATHS
+    assert '.github/toolchains' in sync.FORK_CONTROLLED_PATHS
 
 
 def test_build_release_depends_on_sync_script_tests():
